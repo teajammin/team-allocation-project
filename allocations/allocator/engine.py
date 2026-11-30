@@ -40,7 +40,7 @@ def allocate(students, policies, seed=None, time_limit=DEFAULT_TIME_LIMIT):
 
 
 def _final_result(teams, policies, num_students, time_limit):
-    """Return SUCCESS with any unmet soft conditions, or TIME_OUT if a hard condition is still broken."""
+    """Return SUCCESS with any unmet soft conditions, or TIMED_OUT if a hard condition is still broken."""
     violations = get_violations(teams, policies)
     hard_violations = [violation for violation in violations if violation.is_hard]
     if hard_violations:

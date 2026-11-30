@@ -96,3 +96,18 @@ class ImproveTestCase(SimpleTestCase):
         before = ids_by_team(teams)
         improve(teams, GENDER, random.Random(1), time.monotonic() + 5)
         self.assertEqual(ids_by_team(teams), before)
+
+    def test_a_stuck_small_cohort_stops_long_before_the_deadline(self):
+        students = [make_student(n, c_score=n, gender=MAN) for n in range(7)] + [make_student(7, gender=WOMAN)]
+        teams = initial_allocation(students, [4, 4])
+        start = time.monotonic()
+        improve(teams, GENDER, random.Random(1), start + 10)
+        self.assertLess(time.monotonic() - start, 1)
+
+    def test_search_keeps_going_while_hard_condition_is_broken(self):
+        hard_gender = [TeamSizePolicy(min_size=4, max_size=4), GenderPolicy(is_hard=True)]
+        students = [make_student(n, c_score=n, gender=MAN) for n in range(7)] + [make_student(7, gender=WOMAN)]
+        teams = initial_allocation(students, [4, 4])
+        start = time.monotonic()
+        improve(teams, hard_gender, random.Random(1), start + 0.3)
+        self.assertGreaterEqual(time.monotonic() - start, 0.3)
