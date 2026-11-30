@@ -183,14 +183,6 @@ def allocation_run_detail(request, project_id, run_id):
     })
 
 
-def _safe_csv_cell(value):
-    """Keep spreadsheet formula prefixes as text, including after whitespace."""
-    text = str(value)
-    if text.lstrip().startswith(('=', '+', '-', '@')) or text.startswith(('\t', '\r', '\n')):
-        return "'" + text
-    return text
-
-
 @login_required
 def allocation_export(request, project_id, run_id):
     """Export a successful allocation in the prescribed four-column format."""
@@ -212,7 +204,7 @@ def allocation_export(request, project_id, run_id):
     writer.writerow(['first_name', 'last_name', 'email', 'team'])
     for team in allocation_run.teams:
         for student in team['students']:
-            writer.writerow(_safe_csv_cell(value) for value in [
+            writer.writerow([
                 student['first_name'],
                 student['last_name'],
                 student['email'],
