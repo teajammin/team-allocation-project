@@ -1,4 +1,5 @@
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
@@ -43,9 +44,22 @@ class Student(models.Model):
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
     email = models.EmailField()
-    gender = models.CharField(max_length=1, blank=True, null=True)
-    ethnicity = models.CharField(max_length=1, blank=True, null=True)
-    c_score = models.PositiveSmallIntegerField(blank=True, null=True)
+    gender = models.CharField(
+        max_length=1, blank=True, null=True,
+        choices=[('1', 'Woman'), ('2', 'Man'), ('3', 'Other/Non-binary')],
+    )
+    ethnicity = models.CharField(
+        max_length=1, blank=True, null=True,
+        choices=[
+            ('1', 'Asian or Asian British'),
+            ('2', 'Black, Black British, Caribbean or African'),
+            ('3', 'Mixed or multiple ethnic groups'),
+            ('4', 'White'), ('5', 'Other ethnic group'),
+        ],
+    )
+    c_score = models.PositiveSmallIntegerField(
+        blank=True, null=True, validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
     extra = models.JSONField(default=dict, blank=True)
 
     class Meta:
