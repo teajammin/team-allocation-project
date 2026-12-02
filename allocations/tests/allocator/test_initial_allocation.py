@@ -5,7 +5,6 @@ from allocations.allocator.team_sizes import team_sizes
 from allocations.tests.allocator.helpers import make_students
 
 
-# Tests of initial allocation
 class InitialAllocationTestCase(SimpleTestCase):
 
     def test_every_student_appears_exactly_once_in_teams_of_the_right_size(self):

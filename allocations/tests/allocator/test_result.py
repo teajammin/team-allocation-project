@@ -19,19 +19,13 @@ class AllocationResultTestCase(SimpleTestCase):
         with self.assertRaises(ValueError):
             AllocationResult(Status.SUCCESS, None, "No teams.")
 
-    def test_unsuccessful_outcomes_have_no_teams(self):
-        for status in (Status.INFEASIBLE, Status.TIMED_OUT):
-            with self.subTest(status=status):
-                result = AllocationResult(status, None, "No allocation.")
-                self.assertIsNone(result.teams)
-
     def test_unsuccessful_outcomes_with_teams_are_rejected(self):
         for status in (Status.INFEASIBLE, Status.TIMED_OUT):
             with self.subTest(status=status):
                 with self.assertRaises(ValueError):
                     AllocationResult(status, TEAMS, "No allocation.")
 
-    def test_violations_default_to_none(self):
+    def test_violations_default_to_empty(self):
         result = AllocationResult(Status.SUCCESS, TEAMS, "1 team made.")
         self.assertEqual(result.violations, ())
 

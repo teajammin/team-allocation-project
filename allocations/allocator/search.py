@@ -11,8 +11,7 @@ def improve(teams, policies, rng, deadline, max_swaps=None):
     """Swap students between teams until the deadline, max_swaps, perfect score, or no progress.
 
     Stops early once no hard condition is broken and STALL_FACTOR x students^2 swaps in a row
-    have not ordered the penalty. Swaps never change team sizes. Changes teams in place.
-
+    have not lowered the penalty. Swaps never change team sizes. Changes teams in place.
     """
 
     if len(teams) < 2:
