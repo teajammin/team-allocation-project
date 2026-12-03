@@ -4,10 +4,12 @@ import csv
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
+from allocations.cohort import replace_cohort
 from allocations.allocator.engine import allocate
 from allocations.allocator.result import Status
 from allocations.forms import AllocationForm, CohortUploadForm, ProjectForm
@@ -19,6 +21,8 @@ from allocations.policies.team_size import TeamSizePolicy
 
 
 def _accessible_projects(user):
+    if user.is_student:
+        return Project.objects.none()
     projects = Project.objects.all()
     if not user.is_superuser:
         projects = projects.filter(owner=user)
@@ -39,6 +43,8 @@ def project_list(request):
 @login_required
 def project_create(request):
     """Create a project and import its initial cohort."""
+    if request.user.is_student:
+        raise PermissionDenied
     if request.method == 'POST':
         form = ProjectForm(request.POST, request.FILES)
         if form.is_valid():
@@ -52,7 +58,7 @@ def project_create(request):
                     for student_data in form.cleaned_data['students']
                 ])
             messages.success(request, 'Project created and cohort imported.')
-            return redirect('project_detail', project_id=project.id)
+            return _import_response(request, project, form)
     else:
         form = ProjectForm()
     return render(request, 'project_form.html', {'form': form})
@@ -89,13 +95,15 @@ def cohort_upload(request, project_id):
             'runs': project.allocation_runs.all(),
         })
 
-    with transaction.atomic():
-        project.students.all().delete()
-        Student.objects.bulk_create([
-            Student(project=project, **student_data)
-            for student_data in form.cleaned_data['students']
-        ])
+    replace_cohort(project, form.cleaned_data['students'])
     messages.success(request, 'The project cohort has been replaced.')
+    return _import_response(request, project, form)
+
+
+def _import_response(request, project, form):
+    report = form.cleaned_data.get('import_report')
+    if report is not None:
+        return render(request, 'cohort_import_report.html', {'project': project, 'report': report})
     return redirect('project_detail', project_id=project.id)
 
 

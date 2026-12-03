@@ -7,8 +7,8 @@ from django.contrib.auth.forms import (
 )
 from django.core.exceptions import ValidationError
 
-from .cohort import parse_cohort_csv
-from .models import User
+from .cohort import parse_cohort_csv, parse_two_file_cohort
+from .models import Student, User
 
 
 class BootstrapFormMixin:
@@ -65,7 +65,7 @@ class UserCreateForm(BootstrapFormMixin, UserCreationForm):
 
     class Meta:
         model = User
-        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser']
+        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'is_student']
 
     def validate_passwords(self, password1_field_name='password', password2_field_name='password_confirmation'):
         super().validate_passwords(password1_field_name, password2_field_name)
@@ -82,30 +82,45 @@ class UserUpdateForm(BootstrapFormMixin, forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser']
-
-
-class ProjectForm(BootstrapFormMixin, forms.Form):
-    """Create a project with an initial, validated student cohort."""
-
-    name = forms.CharField(max_length=200, label='Project name')
-    cohort_file = forms.FileField(label='Cohort CSV')
-
-    def clean_cohort_file(self):
-        uploaded_file = self.cleaned_data['cohort_file']
-        self.cleaned_data['students'] = parse_cohort_csv(uploaded_file)
-        return uploaded_file
+        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'is_student']
 
 
 class CohortUploadForm(BootstrapFormMixin, forms.Form):
-    """Validate a replacement cohort before changing the project."""
+    """Accept either a registration/marks pair or the legacy combined CSV."""
 
-    cohort_file = forms.FileField(label='Cohort CSV')
+    registrations_file = forms.FileField(required=False, label='Registrations CSV')
+    marks_file = forms.FileField(required=False, label='Marks CSV')
+    cohort_file = forms.FileField(required=False, label='Combined cohort CSV (legacy)')
 
-    def clean_cohort_file(self):
-        uploaded_file = self.cleaned_data['cohort_file']
-        self.cleaned_data['students'] = parse_cohort_csv(uploaded_file)
-        return uploaded_file
+    def clean(self):
+        cleaned = super().clean()
+        registrations = cleaned.get('registrations_file')
+        marks = cleaned.get('marks_file')
+        combined = cleaned.get('cohort_file')
+        if cleaned.get('start_empty'):
+            if combined or registrations or marks:
+                raise ValidationError('To start empty, leave all CSV uploads blank.')
+            cleaned['students'] = []
+            return cleaned
+        if combined and (registrations or marks):
+            raise ValidationError('Upload either the two CSV files or a combined CSV, not both.')
+        if combined:
+            cleaned['students'] = parse_cohort_csv(combined)
+        elif registrations and marks:
+            report = parse_two_file_cohort(registrations, marks)
+            cleaned['students'] = report.students
+            cleaned['import_report'] = report
+        else:
+            raise ValidationError('Upload both registrations and marks CSVs, or one combined cohort CSV.')
+        return cleaned
+
+
+class ProjectForm(CohortUploadForm):
+    """Create a project using the shared upload validation."""
+
+    name = forms.CharField(max_length=200, label='Project name')
+    start_empty = forms.BooleanField(required=False, label='Start empty for student self-registration')
+    field_order = ['name', 'start_empty', 'registrations_file', 'marks_file', 'cohort_file']
 
 
 class AllocationForm(BootstrapFormMixin, forms.Form):
@@ -148,3 +163,48 @@ class AllocationForm(BootstrapFormMixin, forms.Form):
                     'The attainment check requires a c-score for every student.'
                 )
         return cleaned_data
+
+
+class RegistrationInviteForm(BootstrapFormMixin, forms.Form):
+    username = forms.CharField(max_length=150, label='Student account username')
+
+    def clean_username(self):
+        username = self.cleaned_data['username']
+        try:
+            self.student_user = User.objects.get(
+                username=username, is_student=True, is_active=True, is_superuser=False, is_staff=False,
+            )
+        except User.DoesNotExist:
+            raise ValidationError('Enter an active student account created by an administrator.')
+        return username
+
+
+class StudentRegistrationForm(BootstrapFormMixin, forms.ModelForm):
+    """Only self-reported allocation attributes are writable by students."""
+
+    schedule = forms.ChoiceField(required=False, choices=[('', 'Not disclosed'), ('1', 'Yes'), ('2', 'No')])
+    ambition = forms.ChoiceField(required=False, choices=[
+        ('', 'Not disclosed'), ('1', 'Exceed workload'), ('2', 'Meet workload'),
+    ])
+
+    class Meta:
+        model = Student
+        fields = ['first_name', 'last_name', 'gender', 'ethnicity']
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in ('schedule', 'ambition'):
+            self.fields[field].initial = str(self.instance.extra.get(field) or '').split(':')[0].strip()
+
+    def save(self, commit=True):
+        student = super().save(commit=False)
+        student.extra = dict(student.extra)
+        for field in ('schedule', 'ambition'):
+            value = self.cleaned_data[field]
+            if value:
+                student.extra[field] = value
+            else:
+                student.extra.pop(field, None)
+        if commit:
+            student.save()
+        return student

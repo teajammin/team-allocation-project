@@ -60,6 +60,8 @@ def _read_rows(upload, required_columns, *, allow_empty=False):
         rows, errors, seen_emails = [], [], set()
         for values in reader:
             line = reader.line_num
+            if not values or all(not value.strip() for value in values):
+                continue
             if len(values) != len(headers):
                 errors.append(f'Row {line}: expected {len(headers)} columns, got {len(values)}.')
                 continue
@@ -192,11 +194,16 @@ def import_two_file_cohort(project, registrations_file, marks_file):
     The caller must check project access before invoking this service. Saved
     allocation snapshots are retained. The report can be rendered by the UI.
     """
+    result = parse_two_file_cohort(registrations_file, marks_file)
+    replace_cohort(project, result.students)
+    return result
+
+
+def replace_cohort(project, students):
+    """Replace validated rows under the same project lock used by registration."""
     from allocations.models import Project, Student
 
-    result = parse_two_file_cohort(registrations_file, marks_file)
     with transaction.atomic():
         Project.objects.select_for_update().get(pk=project.pk)
         project.students.all().delete()
-        Student.objects.bulk_create([Student(project=project, **row) for row in result.students])
-    return result
+        Student.objects.bulk_create([Student(project=project, **row) for row in students])

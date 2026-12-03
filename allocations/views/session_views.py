@@ -39,4 +39,7 @@ def log_out(request):
 @login_required
 def dashboard(request):
     """Show the page users see after logging in."""
-    return render(request, 'dashboard.html')
+    return render(request, 'dashboard.html', {
+        'invitations': request.user.registration_invitations.select_related('project').order_by('id')
+        if request.user.is_student else [],
+    })

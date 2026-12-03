@@ -3,6 +3,17 @@
 {% block content %}
   <h1>Dashboard</h1>
   <p>Welcome, {{ user.first_name }}. You are logged in as {{ user.username }}.</p>
+  {% if user.is_student %}
+    <h2>My registrations</h2>
+    <p>Your project owner grants access to each registration form. Contact them if a project is missing.</p>
+    <ul>
+      {% for invitation in invitations %}
+        <li><a href="{% url 'student_registration' invitation.id %}">{{ invitation.project.name }}</a>
+          — {% if invitation.submitted_at %}Submitted; you can update your details{% else %}Not submitted{% endif %}</li>
+      {% empty %}<li>No registration invitations yet.</li>{% endfor %}
+    </ul>
+  {% else %}
   <p>Manage project cohorts and create team allocations.</p>
   <a class="btn btn-primary" href="{% url 'project_list' %}">View projects</a>
+  {% endif %}
 {% endblock %}

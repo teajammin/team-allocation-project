@@ -22,7 +22,7 @@ class UserUpdateFormTestCase(TestCase):
         form = UserUpdateForm(instance=self.user)
         self.assertEqual(
             list(form.fields),
-            ['username', 'first_name', 'last_name', 'email', 'is_superuser'],
+            ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'is_student'],
         )
 
     def test_superuser_field_is_a_checkbox(self):

@@ -23,7 +23,8 @@ class UserCreateFormTestCase(TestCase):
         form = UserCreateForm()
         self.assertEqual(
             list(form.fields),
-            ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'password', 'password_confirmation'],
+            ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'is_student',
+             'password', 'password_confirmation'],
         )
 
     def test_passwords_are_hidden_while_typing(self):
@@ -39,7 +40,7 @@ class UserCreateFormTestCase(TestCase):
     def test_other_fields_have_bootstrap_class(self):
         form = UserCreateForm()
         for field_name, field in form.fields.items():
-            if field_name != 'is_superuser':
+            if field_name not in ('is_superuser', 'is_student'):
                 self.assertEqual(field.widget.attrs['class'], 'form-control')
 
     def test_valid_form(self):
@@ -121,3 +122,11 @@ class UserCreateFormTestCase(TestCase):
         form = UserCreateForm(self.data)
         user = form.save()
         self.assertTrue(user.is_superuser)
+
+    def test_superuser_can_provision_a_student_account(self):
+        form = UserCreateForm(dict(self.data, is_student='on'))
+        self.assertTrue(form.is_valid(), form.errors)
+        user = form.save()
+        self.assertTrue(user.is_student)
+        self.assertFalse(user.is_superuser)
+        self.assertFalse(user.is_staff)

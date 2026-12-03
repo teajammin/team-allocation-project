@@ -3,7 +3,7 @@
 {% block content %}
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h1>Projects</h1>
-    <a class="btn btn-primary" href="{% url 'project_create' %}">Create project</a>
+    {% if not user.is_student %}<a class="btn btn-primary" href="{% url 'project_create' %}">Create project</a>{% endif %}
   </div>
   {% if projects %}
     <div class="table-responsive">
@@ -22,6 +22,7 @@
       </table>
     </div>
   {% else %}
-    <p>No projects yet. Create a project and import its cohort CSV to get started.</p>
+    {% if user.is_student %}<p>Visit your dashboard to complete your own registrations.</p>
+    {% else %}<p>No projects yet. Create a project to get started.</p>{% endif %}
   {% endif %}
 {% endblock %}

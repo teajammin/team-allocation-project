@@ -5,11 +5,11 @@ from django.test import TestCase
 from allocations.models import Project, Student
 
 
-class Role1SeedCommandTests(TestCase):
+class CohortSeedCommandTests(TestCase):
 
     def test_seed_creates_required_users_and_data(self):
         call_command(
-            "seed_role1",
+            "seed",
             verbosity=0
         )
 
@@ -41,12 +41,12 @@ class Role1SeedCommandTests(TestCase):
 
     def test_seed_is_idempotent(self):
         call_command(
-            "seed_role1",
+            "seed",
             verbosity=0
         )
 
         call_command(
-            "seed_role1",
+            "seed",
             verbosity=0
         )
 
@@ -62,7 +62,7 @@ class Role1SeedCommandTests(TestCase):
 
     def test_seed_includes_undisclosed_and_other_gender(self):
         call_command(
-            "seed_role1",
+            "seed",
             verbosity=0
         )
 
@@ -95,7 +95,7 @@ class Role1SeedCommandTests(TestCase):
             )
             existing.append((user, user.password, staff, superuser))
 
-        call_command('seed_role1', verbosity=0)
+        call_command('seed', verbosity=0)
 
         for user, password_hash, staff, superuser in existing:
             user.refresh_from_db()

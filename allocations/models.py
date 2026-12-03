@@ -12,6 +12,7 @@ class User(AbstractUser):
     can share an email address.
     """
 
+    is_student = models.BooleanField(default=False)
     first_name = models.CharField(max_length=50)
     last_name = models.CharField(max_length=50)
     email = models.EmailField(unique=True)
@@ -87,3 +88,18 @@ class AllocationRun(models.Model):
 
     class Meta:
         ordering = ['-created_at', '-id']
+
+
+class RegistrationInvitation(models.Model):
+    """An owner-authorized account may register for this project and email only."""
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='registration_invitations')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='registration_invitations')
+    email = models.EmailField()
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['project', 'user'], name='unique_registration_account'),
+            models.UniqueConstraint(fields=['project', 'email'], name='unique_registration_email'),
+        ]
