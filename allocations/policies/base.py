@@ -32,6 +32,7 @@ class Policy:
             "settings": self.settings(),
         }
 
+
 def hard_violations_found(teams, policies):
     for policy in policies:
         if policy.is_hard and policy.evaluate(teams):

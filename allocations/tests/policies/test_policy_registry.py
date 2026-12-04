@@ -4,6 +4,9 @@ from types import SimpleNamespace
 from django.test import SimpleTestCase
 
 from allocations.policies.attainment import AttainmentPolicy
+from allocations.policies.base import Policy
+from allocations.policies.ethnicity import EthnicityPolicy
+from allocations.policies.gender import GenderPolicy
 from allocations.policies.registry import (
     POLICY_TYPES,
     policies_from_list,
@@ -24,6 +27,8 @@ def sample_policies():
         TeamSizePolicy(min_size=4, max_size=5),
         AttainmentPolicy(max_spread=15, priority=2),
         SameAttributePolicy(column="programme", priority=4),
+        GenderPolicy(priority=1),
+        EthnicityPolicy(priority=3),
     ]
 
 
@@ -74,3 +79,12 @@ class FromDictTests(SimpleTestCase):
     def test_every_registered_key_matches_its_class(self):
         for key, policy_class in POLICY_TYPES.items():
             self.assertEqual(policy_class.type_name, key)
+
+    def test_every_policy_class_is_registered(self):
+        policy_classes = [
+            policy_class for policy_class in Policy.__subclasses__()
+            if policy_class.__module__.startswith("allocations.policies.")
+        ]
+        self.assertTrue(policy_classes)
+        for policy_class in policy_classes:
+            self.assertIs(POLICY_TYPES.get(policy_class.type_name), policy_class)
