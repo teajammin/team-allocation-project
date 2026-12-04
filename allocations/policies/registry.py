@@ -1,11 +1,15 @@
 from .attainment import AttainmentPolicy
 from .same_attribute import SameAttributePolicy
 from .team_size import TeamSizePolicy
+from .ethnicity import EthnicityPolicy
+from .gender import GenderPolicy
 
 POLICY_CLASSES = [
     TeamSizePolicy,
+    GenderPolicy,
     AttainmentPolicy,
     SameAttributePolicy,
+    EthnicityPolicy,
 ]
 
 POLICY_TYPES = {
