@@ -3,10 +3,14 @@ from .base import Policy, Violation
 
 class AttainmentPolicy(Policy):
     name = "Prior attainment"
+    type_name = "attainment"
 
     def __init__(self, max_spread, **kwargs):
         super().__init__(**kwargs)
         self.max_spread = max_spread
+
+    def settings(self):
+        return {"max_spread": self.max_spread}
 
     def evaluate(self, teams):
         violations = []
