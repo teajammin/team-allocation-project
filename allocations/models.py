@@ -38,6 +38,64 @@ class Project(models.Model):
         return self.name
 
 
+class SavedPolicy(models.Model):
+    """A named, reusable set of allocation rules owned by a staff member."""
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='saved_policies')
+    name = models.CharField(max_length=200)
+    is_shared = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name', 'id']
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def visible_to(cls, user):
+        return cls.objects.filter(models.Q(owner=user) | models.Q(is_shared=True))
+
+    def latest_version(self):
+        return self.versions.order_by('-number').first()
+
+    def save_new_version(self, rules, user, note=''):
+        latest = self.latest_version()
+        number = latest.number + 1 if latest else 1
+        return PolicyVersion.objects.create(
+            policy=self, number=number, rules=rules, created_by=user, note=note,
+        )
+
+
+class PolicyVersion(models.Model):
+    """One read-only version of a saved policy's rules."""
+
+    policy = models.ForeignKey(SavedPolicy, on_delete=models.CASCADE, related_name='versions')
+    number = models.PositiveIntegerField()
+    rules = models.JSONField(default=list)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='policy_versions')
+    created_at = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ['policy', 'number']
+        constraints = [
+            models.UniqueConstraint(fields=['policy', 'number'], name='unique_version_number_per_policy'),
+        ]
+
+    def __str__(self):
+        return f'{self.policy.name} v{self.number}'
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValueError('Policy versions cannot be changed. Save a new version instead.')
+        super().save(*args, **kwargs)
+
+    def build_policies(self):
+        from allocations.policies.registry import policies_from_list
+        return policies_from_list(self.rules)
+
+
 class Student(models.Model):
     """A student in a project's imported cohort."""
 
