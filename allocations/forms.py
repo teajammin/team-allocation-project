@@ -65,7 +65,7 @@ class UserCreateForm(BootstrapFormMixin, UserCreationForm):
 
     class Meta:
         model = User
-        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser']
+        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'is_student']
 
     def validate_passwords(self, password1_field_name='password', password2_field_name='password_confirmation'):
         super().validate_passwords(password1_field_name, password2_field_name)
@@ -82,7 +82,7 @@ class UserUpdateForm(BootstrapFormMixin, forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser']
+        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'is_student']
 
 
 class ProjectForm(BootstrapFormMixin, forms.Form):
@@ -109,17 +109,17 @@ class CohortUploadForm(BootstrapFormMixin, forms.Form):
 
 
 class AllocationForm(BootstrapFormMixin, forms.Form):
-    """Configure team size and optional post-allocation policy checks."""
+    """Configure team size and optional allocation optimization policies."""
 
     min_team_size = forms.IntegerField(min_value=1, max_value=100, initial=4)
     max_team_size = forms.IntegerField(min_value=1, max_value=100, initial=5)
     check_gender = forms.BooleanField(
         required=False,
-        label='Report gender representation findings',
+        label='Optimize gender representation',
     )
     check_attainment = forms.BooleanField(
         required=False,
-        label='Report prior attainment findings',
+        label='Optimize prior attainment balance',
     )
     max_spread = forms.IntegerField(
         required=False,

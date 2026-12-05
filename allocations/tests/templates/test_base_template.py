@@ -56,7 +56,7 @@ class BaseTemplateTestCase(TestCase):
     def test_templates_do_not_contain_javascript(self):
         for template in TEMPLATES_FOLDER.rglob('*.html'):
             with self.subTest(template=template.name):
-                self.assertNotIn('<script', template.read_text())
+                self.assertNotIn('<script', template.read_text(encoding='utf-8'))
 
     def test_application_has_no_javascript_files(self):
         app_folder = Path(settings.BASE_DIR) / 'allocations'

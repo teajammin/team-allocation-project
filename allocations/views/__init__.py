@@ -24,3 +24,10 @@ from .user_management_views import (
     user_list,
     user_update,
 )
+
+from .registration_views import (
+    registration_invite,
+    registration_project_create,
+    registration_revoke,
+    student_registration,
+)

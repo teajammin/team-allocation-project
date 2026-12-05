@@ -4,12 +4,14 @@ import csv
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from allocations.allocation_service import run_allocation
 from allocations.allocator.result import Status
+from allocations.csv_export import spreadsheet_cell
 from allocations.forms import AllocationForm, CohortUploadForm, ProjectForm
 from allocations.models import Project, Student
 from allocations.policies.attainment import AttainmentPolicy
@@ -18,6 +20,8 @@ from allocations.policies.team_size import TeamSizePolicy
 
 
 def _accessible_projects(user):
+    if user.is_student:
+        return Project.objects.none()
     projects = Project.objects.all()
     if not user.is_superuser:
         projects = projects.filter(owner=user)
@@ -48,6 +52,8 @@ def project_list(request):
 @login_required
 def project_create(request):
     """Create a project and import its initial cohort."""
+    if request.user.is_student:
+        raise PermissionDenied
     if request.method == 'POST':
         form = ProjectForm(request.POST, request.FILES)
         if form.is_valid():
@@ -99,6 +105,8 @@ def cohort_upload(request, project_id):
         })
 
     with transaction.atomic():
+        # Serialize replacement with student submissions and invitation revocation.
+        Project.objects.select_for_update().get(pk=project.pk)
         project.students.all().delete()
         Student.objects.bulk_create([
             Student(project=project, **student_data)
@@ -163,9 +171,9 @@ def allocation_export(request, project_id, run_id):
     for team in allocation_run.teams:
         for student in team['students']:
             writer.writerow([
-                student['first_name'],
-                student['last_name'],
-                student['email'],
-                team['name'],
+                spreadsheet_cell(student['first_name']),
+                spreadsheet_cell(student['last_name']),
+                spreadsheet_cell(student['email']),
+                spreadsheet_cell(team['name']),
             ])
     return response

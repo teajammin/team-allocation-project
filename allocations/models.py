@@ -1,4 +1,5 @@
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
@@ -11,6 +12,7 @@ class User(AbstractUser):
     can share an email address.
     """
 
+    is_student = models.BooleanField(default=False)
     first_name = models.CharField(max_length=50)
     last_name = models.CharField(max_length=50)
     email = models.EmailField(unique=True)
@@ -43,9 +45,22 @@ class Student(models.Model):
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
     email = models.EmailField()
-    gender = models.CharField(max_length=1, blank=True, null=True)
-    ethnicity = models.CharField(max_length=1, blank=True, null=True)
-    c_score = models.PositiveSmallIntegerField(blank=True, null=True)
+    gender = models.CharField(
+        max_length=1, blank=True, null=True,
+        choices=[('1', 'Woman'), ('2', 'Man'), ('3', 'Other/Non-binary')],
+    )
+    ethnicity = models.CharField(
+        max_length=1, blank=True, null=True,
+        choices=[
+            ('1', 'Asian or Asian British'),
+            ('2', 'Black, Black British, Caribbean or African'),
+            ('3', 'Mixed or multiple ethnic groups'),
+            ('4', 'White'), ('5', 'Other ethnic group'),
+        ],
+    )
+    c_score = models.PositiveSmallIntegerField(
+        blank=True, null=True, validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
     extra = models.JSONField(default=dict, blank=True)
 
     class Meta:
@@ -73,3 +88,18 @@ class AllocationRun(models.Model):
 
     class Meta:
         ordering = ['-created_at', '-id']
+
+
+class RegistrationInvitation(models.Model):
+    """An owner-authorized account may register for this project and email only."""
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='registration_invitations')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='registration_invitations')
+    email = models.EmailField()
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['project', 'user'], name='unique_registration_account'),
+            models.UniqueConstraint(fields=['project', 'email'], name='unique_registration_email'),
+        ]

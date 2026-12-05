@@ -35,6 +35,27 @@ class AllocationWorkflowTests(TestCase):
     def upload(self, content):
         return SimpleUploadedFile('cohort.csv', content, content_type='text/csv')
 
+    def test_export_escapes_formula_cells_without_changing_saved_snapshot(self):
+        cells = [
+            ('=1+1', "'=1+1"), ('+1+1', "'+1+1"), ('-1+1', "'-1+1"), ('@SUM(1)', "'@SUM(1)"),
+            ('  =1+1', "'  =1+1"), ('\tExample', "'\tExample"), ('\rExample', "'\rExample"),
+            ('\nExample', "'\nExample"), ('Alice', 'Alice'), ('O\'Brien, Jane', 'O\'Brien, Jane'),
+        ]
+        run = AllocationRun.objects.create(
+            project=self.project, status='success', message='Saved', min_team_size=1, max_team_size=1,
+            teams=[{
+                'name': original,
+                'students': [{'first_name': original, 'last_name': original, 'email': original}],
+            } for original, _ in cells],
+        )
+        response = self.client.get(reverse('allocation_export', args=[self.project.pk, run.pk]))
+        self.assertEqual(response.status_code, 200)
+        rows = list(csv.reader(io.StringIO(response.content.decode(), newline='')))
+        self.assertEqual(rows[0], ['first_name', 'last_name', 'email', 'team'])
+        self.assertEqual(rows[1:], [[escaped] * 4 for _, escaped in cells])
+        run.refresh_from_db()
+        self.assertEqual([team['name'] for team in run.teams], [original for original, _ in cells])
+
     def test_project_creation_imports_valid_cohort(self):
         response = self.client.post(reverse('project_create'), {
             'name': 'New project',
