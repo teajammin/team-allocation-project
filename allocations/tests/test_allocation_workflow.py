@@ -9,6 +9,41 @@ from allocations.models import AllocationRun, Project, Student
 from allocations.tests.helpers import create_user
 
 
+def registrations_csv(count=8):
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(['first_name', 'last_name', 'email', 'gender', 'ethnicity', 'course'])
+    for number in range(count):
+        writer.writerow([
+            f'Student{number}',
+            'Example',
+            f'student{number}@example.org',
+            str(number % 2 + 1),
+            str(number % 3 + 1),
+            'Computing',
+        ])
+    return output.getvalue().encode()
+
+
+def marks_csv(count=8, extra_students=None, skip_emails=None):
+    skip_emails = {email.casefold() for email in (skip_emails or ())}
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(['name', 'email', 'c-score'])
+    for number in range(count):
+        email = f'student{number}@example.org'
+        if email.casefold() in skip_emails:
+            continue
+        writer.writerow([
+            f'Student{number} Example',
+            email.upper() if number == 0 else email,
+            number * 10,
+        ])
+    for name, email, score in (extra_students or ()):
+        writer.writerow([name, email, score])
+    return output.getvalue().encode()
+
+
 def cohort_csv(count=8):
     output = io.StringIO()
     writer = csv.writer(output)
@@ -32,8 +67,143 @@ class AllocationWorkflowTests(TestCase):
         self.client.force_login(self.user)
         self.project = Project.objects.create(owner=self.user, name='Software Engineering')
 
-    def upload(self, content):
-        return SimpleUploadedFile('cohort.csv', content, content_type='text/csv')
+    def upload(self, content, filename='cohort.csv'):
+        return SimpleUploadedFile(filename, content, content_type='text/csv')
+
+    def test_project_creation_imports_two_file_cohort(self):
+        response = self.client.post(reverse('project_create'), {
+            'name': 'Two-file project',
+            'registrations_file': self.upload(registrations_csv(), 'registrations.csv'),
+            'marks_file': self.upload(marks_csv(), 'marks.csv'),
+        })
+
+        project = Project.objects.get(name='Two-file project')
+        self.assertRedirects(response, reverse('project_detail', args=[project.id]))
+        self.assertEqual(project.students.count(), 8)
+        student = project.students.get(email='student0@example.org')
+        self.assertEqual(student.c_score, 0)
+        self.assertEqual(student.extra, {'course': 'Computing'})
+        last_student = project.students.get(email='student7@example.org')
+        self.assertEqual(last_student.c_score, 70)
+
+    def test_project_creation_rejects_registered_students_missing_from_marks(self):
+        response = self.client.post(reverse('project_create'), {
+            'name': 'Missing marks project',
+            'registrations_file': self.upload(registrations_csv(4), 'registrations.csv'),
+            'marks_file': self.upload(
+                marks_csv(
+                    4,
+                    extra_students=[('Extra Student', 'extra@example.org', 55)],
+                    skip_emails=['student2@example.org'],
+                ),
+                'marks.csv',
+            ),
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Project.objects.filter(name='Missing marks project').exists())
+        self.assertContains(response, 'Registered students missing from the marks file')
+        self.assertContains(response, 'Student2 Example — student2@example.org')
+        self.assertContains(response, 'Marks not matched to registrations')
+        self.assertContains(response, 'Extra Student — extra@example.org')
+
+    def test_project_creation_ignores_unmatched_marks_and_warns_user(self):
+        response = self.client.post(reverse('project_create'), {
+            'name': 'Unmatched marks project',
+            'registrations_file': self.upload(registrations_csv(4), 'registrations.csv'),
+            'marks_file': self.upload(
+                marks_csv(4, extra_students=[('Dropped Student', 'dropped@example.org', 42)]),
+                'marks.csv',
+            ),
+        }, follow=True)
+
+        project = Project.objects.get(name='Unmatched marks project')
+        self.assertRedirects(response, reverse('project_detail', args=[project.id]))
+        self.assertEqual(project.students.count(), 4)
+        self.assertFalse(project.students.filter(email='dropped@example.org').exists())
+        self.assertContains(response, 'dropped@example.org')
+
+    def test_project_creation_validates_marks_file_errors(self):
+        bad_marks = (
+            b'name,email,c-score\n'
+            b'Student0 Example,student0@example.org,150\n'
+            b',not-an-email,\n'
+        )
+        response = self.client.post(reverse('project_create'), {
+            'name': 'Bad marks project',
+            'registrations_file': self.upload(registrations_csv(2), 'registrations.csv'),
+            'marks_file': self.upload(bad_marks, 'marks.csv'),
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Project.objects.filter(name='Bad marks project').exists())
+        self.assertContains(response, 'c-score must be from 0 to 100.')
+        self.assertContains(response, 'name is required.')
+        self.assertContains(response, 'email is not valid.')
+        self.assertContains(response, 'c-score is required.')
+
+    def test_project_creation_requires_both_two_file_uploads(self):
+        response = self.client.post(reverse('project_create'), {
+            'name': 'Missing one file',
+            'registrations_file': self.upload(registrations_csv(2), 'registrations.csv'),
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('marks_file', response.context['form'].errors)
+        self.assertNotIn('cohort_file', response.context['form'].errors)
+        self.assertFalse(Project.objects.filter(name='Missing one file').exists())
+
+    def test_project_creation_rejects_mixing_single_and_two_file_uploads(self):
+        response = self.client.post(reverse('project_create'), {
+            'name': 'Mixed uploads',
+            'cohort_file': self.upload(cohort_csv(2)),
+            'registrations_file': self.upload(registrations_csv(2), 'registrations.csv'),
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'not both')
+        self.assertFalse(Project.objects.filter(name='Mixed uploads').exists())
+
+    def test_cohort_replacement_accepts_two_file_upload(self):
+        Student.objects.create(
+            project=self.project,
+            first_name='Existing',
+            last_name='Student',
+            email='existing@example.org',
+        )
+        response = self.client.post(reverse('cohort_upload', args=[self.project.id]), {
+            'registrations_file': self.upload(registrations_csv(3), 'registrations.csv'),
+            'marks_file': self.upload(marks_csv(3), 'marks.csv'),
+        })
+
+        self.assertRedirects(response, reverse('project_detail', args=[self.project.id]))
+        self.assertEqual(
+            list(self.project.students.order_by('email').values_list('email', 'c_score')),
+            [
+                ('student0@example.org', 0),
+                ('student1@example.org', 10),
+                ('student2@example.org', 20),
+            ],
+        )
+
+    def test_cohort_replacement_is_atomic_when_marks_are_missing(self):
+        Student.objects.create(
+            project=self.project,
+            first_name='Existing',
+            last_name='Student',
+            email='existing@example.org',
+        )
+        response = self.client.post(reverse('cohort_upload', args=[self.project.id]), {
+            'registrations_file': self.upload(registrations_csv(2), 'registrations.csv'),
+            'marks_file': self.upload(marks_csv(2, skip_emails=['student1@example.org']), 'marks.csv'),
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Registered students missing from the marks file')
+        self.assertEqual(
+            list(self.project.students.values_list('email', flat=True)),
+            ['existing@example.org'],
+        )
 
     def test_project_creation_imports_valid_cohort(self):
         response = self.client.post(reverse('project_create'), {
@@ -202,6 +372,12 @@ class AllocationWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'requires a c-score for every student')
         self.assertFalse(AllocationRun.objects.filter(project=self.project).exists())
+
+    def test_allocation_form_defaults_max_spread_to_15(self):
+        response = self.client.get(reverse('project_detail', args=[self.project.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['allocation_form'].fields['max_spread'].initial, 15)
 
     def test_users_cannot_access_another_users_project(self):
         other_user = create_user('anotheruser')

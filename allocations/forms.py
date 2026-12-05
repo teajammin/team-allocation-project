@@ -7,7 +7,12 @@ from django.contrib.auth.forms import (
 )
 from django.core.exceptions import ValidationError
 
-from .cohort import parse_cohort_csv
+from .cohort import (
+    merge_registrations_and_marks,
+    parse_cohort_csv,
+    parse_marks_csv,
+    parse_registrations_csv,
+)
 from .models import User
 
 
@@ -85,27 +90,92 @@ class UserUpdateForm(BootstrapFormMixin, forms.ModelForm):
         fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser']
 
 
-class ProjectForm(BootstrapFormMixin, forms.Form):
+class CohortImportMixin:
+    """Validate two-file (registrations + marks) or single-file cohort CSV uploads."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.missing_marks = []
+        self.unmatched_marks = []
+
+    def _clean_cohort_uploads(self, cleaned_data):
+        registrations_file = cleaned_data.get('registrations_file')
+        marks_file = cleaned_data.get('marks_file')
+        cohort_file = cleaned_data.get('cohort_file')
+
+        using_two_files = bool(registrations_file or marks_file)
+        if cohort_file and using_two_files:
+            raise ValidationError(
+                'Upload either separate registrations and marks CSV files or a single cohort CSV, not both.'
+            )
+
+        if cohort_file:
+            try:
+                cleaned_data['students'] = parse_cohort_csv(cohort_file)
+            except ValidationError as error:
+                self.add_error('cohort_file', error)
+            cleaned_data['unmatched_marks'] = []
+            return cleaned_data
+
+        if not registrations_file:
+            self.add_error('registrations_file', 'This field is required.')
+        if not marks_file:
+            self.add_error('marks_file', 'This field is required.')
+        if not registrations_file or not marks_file:
+            return cleaned_data
+
+        registrations = None
+        marks = None
+        try:
+            registrations = parse_registrations_csv(registrations_file)
+        except ValidationError as error:
+            self.add_error('registrations_file', error)
+
+        try:
+            marks = parse_marks_csv(marks_file)
+        except ValidationError as error:
+            self.add_error('marks_file', error)
+
+        if registrations is None or marks is None:
+            return cleaned_data
+
+        result = merge_registrations_and_marks(registrations, marks)
+        self.missing_marks = result.missing_marks
+        self.unmatched_marks = result.unmatched_marks
+        if result.missing_marks:
+            self.add_error(
+                None,
+                'One or more registered students are missing from the marks file. '
+                'Add their c-scores to the marks file and upload both files again.',
+            )
+            return cleaned_data
+
+        cleaned_data['students'] = result.students
+        cleaned_data['unmatched_marks'] = result.unmatched_marks
+        return cleaned_data
+
+
+class ProjectForm(CohortImportMixin, BootstrapFormMixin, forms.Form):
     """Create a project with an initial, validated student cohort."""
 
     name = forms.CharField(max_length=200, label='Project name')
-    cohort_file = forms.FileField(label='Cohort CSV')
+    registrations_file = forms.FileField(label='Student registrations CSV', required=False)
+    marks_file = forms.FileField(label='Department marks CSV', required=False)
+    cohort_file = forms.FileField(label='Cohort CSV', required=False)
 
-    def clean_cohort_file(self):
-        uploaded_file = self.cleaned_data['cohort_file']
-        self.cleaned_data['students'] = parse_cohort_csv(uploaded_file)
-        return uploaded_file
+    def clean(self):
+        return self._clean_cohort_uploads(super().clean())
 
 
-class CohortUploadForm(BootstrapFormMixin, forms.Form):
+class CohortUploadForm(CohortImportMixin, BootstrapFormMixin, forms.Form):
     """Validate a replacement cohort before changing the project."""
 
-    cohort_file = forms.FileField(label='Cohort CSV')
+    registrations_file = forms.FileField(label='Student registrations CSV', required=False)
+    marks_file = forms.FileField(label='Department marks CSV', required=False)
+    cohort_file = forms.FileField(label='Cohort CSV', required=False)
 
-    def clean_cohort_file(self):
-        uploaded_file = self.cleaned_data['cohort_file']
-        self.cleaned_data['students'] = parse_cohort_csv(uploaded_file)
-        return uploaded_file
+    def clean(self):
+        return self._clean_cohort_uploads(super().clean())
 
 
 class AllocationForm(BootstrapFormMixin, forms.Form):
@@ -125,7 +195,7 @@ class AllocationForm(BootstrapFormMixin, forms.Form):
         required=False,
         min_value=0,
         max_value=100,
-        initial=20,
+        initial=15,
         label='Maximum within-team c-score spread',
     )
 
