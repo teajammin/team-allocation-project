@@ -30,6 +30,7 @@ urlpatterns = [
         name='allocation_export',
     ),
     path('policies/', views.policy_list, name='policy_list'),
+    path('policies/create/', views.policy_create, name='policy_create'),
     path('profile/', views.profile, name='profile'),
     path('password/', views.password, name='password'),
     path('users/', views.user_list, name='user_list'),

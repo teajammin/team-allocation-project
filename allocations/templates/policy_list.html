@@ -1,7 +1,10 @@
 {% extends 'base.html' %}
 
 {% block content %}
-  <h1 class="mb-3">Saved policies</h1>
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1>Saved policies</h1>
+    <a class="btn btn-primary" href="{% url 'policy_create' %}">New policy</a>
+  </div>
   {% if policies %}
     <div class="table-responsive">
       <table class="table table-striped">
