@@ -149,7 +149,7 @@ class AllocationWorkflowTests(TestCase):
         self.assertTrue(allocation_run.violations)
 
         detail = self.client.get(response.url)
-        self.assertContains(detail, 'were not optimization constraints')
+        self.assertContains(detail, 'Unmet preferences')
 
         export = self.client.get(reverse(
             'allocation_export',

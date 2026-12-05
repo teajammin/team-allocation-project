@@ -3,12 +3,12 @@
 import random
 import time
 
-from allocations.policies.team_size import TeamSizePolicy
 from allocations.allocator.initial_allocation import initial_allocation
-from allocations.allocator.search import improve
 from allocations.allocator.result import AllocationResult, Status
+from allocations.allocator.search import improve
 from allocations.allocator.team_sizes import team_sizes
 from allocations.policies.base import get_violations
+from allocations.policies.team_size import TeamSizePolicy
 
 
 DEFAULT_TIME_LIMIT = 20.0

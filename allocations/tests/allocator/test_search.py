@@ -10,7 +10,7 @@ from allocations.policies.base import allocation_penalty, get_violations
 from allocations.policies.ethnicity import EthnicityPolicy
 from allocations.policies.gender import MAN, WOMAN, GenderPolicy
 from allocations.policies.team_size import TeamSizePolicy
-from allocations.tests.allocator.helpers import make_student
+from allocations.tests.allocator.helpers import ids_by_team, make_student
 
 GENDER = [TeamSizePolicy(min_size=4, max_size=5), GenderPolicy(priority=1)]
 MIXED = GENDER + [EthnicityPolicy(priority=2)]
@@ -24,11 +24,6 @@ def mixed_cohort(size):
                      gender=rng.choice([WOMAN, MAN, None]), ethnicity=rng.choice(["1", "2", "3", "4", None]))
         for number in range(size)
     ]
-
-
-def ids_by_team(teams):
-    """Return each team's student ids, so two allocations can be compared."""
-    return [[student.id for student in team.students] for team in teams]
 
 
 def run_improve(teams, policies, seed=1, seconds=5, max_swaps=500):
