@@ -45,6 +45,19 @@ def project_list(request):
     return render(request, 'project_list.html', {'projects': projects})
 
 
+def _add_unmatched_marks_warning(request, unmatched_marks):
+    if not unmatched_marks:
+        return
+    excluded = ', '.join(
+        f'{entry["name"]} ({entry["email"]})' for entry in unmatched_marks
+    )
+    messages.warning(
+        request,
+        f'{len(unmatched_marks)} marks file row(s) did not match a registered student '
+        f'and were not imported: {excluded}.',
+    )
+
+
 @login_required
 def project_create(request):
     """Create a project and import its initial cohort."""
@@ -61,6 +74,7 @@ def project_create(request):
                     for student_data in form.cleaned_data['students']
                 ])
             messages.success(request, 'Project created and cohort imported.')
+            _add_unmatched_marks_warning(request, form.cleaned_data.get('unmatched_marks'))
             return redirect('project_detail', project_id=project.id)
     else:
         form = ProjectForm()
@@ -105,6 +119,7 @@ def cohort_upload(request, project_id):
             for student_data in form.cleaned_data['students']
         ])
     messages.success(request, 'The project cohort has been replaced.')
+    _add_unmatched_marks_warning(request, form.cleaned_data.get('unmatched_marks'))
     return redirect('project_detail', project_id=project.id)
 
 
