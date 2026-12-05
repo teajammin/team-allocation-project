@@ -13,14 +13,16 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         self.create_user('janedoe', 'Jane', 'Doe', is_superuser=True)
         self.create_user('johndoe', 'John', 'Doe')
+        self.create_user('studentdoe', 'Student', 'Doe', is_student=True)
         for first_name in FIRST_NAMES:
             for last_name in LAST_NAMES:
                 username = f'{first_name}.{last_name}'.lower()
                 self.create_user(username, first_name, last_name)
         self.stdout.write(f'The database now contains {User.objects.count()} users.')
         self.stdout.write(f'Log in as "janedoe" (superuser) or "johndoe", with password "{PASSWORD}".')
+        self.stdout.write(f'Student account: "studentdoe", with password "{PASSWORD}".')
 
-    def create_user(self, username, first_name, last_name, is_superuser=False):
+    def create_user(self, username, first_name, last_name, is_superuser=False, is_student=False):
         if User.objects.filter(username=username).exists():
             return
         User.objects.create_user(
@@ -31,4 +33,5 @@ class Command(BaseCommand):
             password=PASSWORD,
             is_superuser=is_superuser,
             is_staff=is_superuser,
+            is_student=is_student,
         )

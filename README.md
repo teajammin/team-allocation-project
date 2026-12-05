@@ -27,7 +27,9 @@ python manage.py runserver
 ```
 
 Then open <http://127.0.0.1:8000/> and log in as `janedoe` (a superuser) or
-`johndoe` (a normal user). Both have the password `Allocation123`.
+`johndoe` (a normal project-management user), or `studentdoe` (a student).
+All three seeded accounts have the password `Allocation123`. Re-running `seed`
+keeps existing accounts, passwords and permissions unchanged.
 
 Run `python manage.py unseed` to delete all users again.
 
@@ -49,11 +51,18 @@ conditions in priority order (gender before attainment). Unmet soft conditions
 are listed with the run. If a hard condition is still broken when time runs
 out, no teams are returned and the run is marked timed out; this does not mean
 that no valid allocation exists. Team sizes that cannot be met are reported as
-infeasible. The attainment check requires a c-score for every student.
+infeasible. The attainment policy evaluates available c-scores, ignoring missing
+scores and skipping spread evaluation for teams with fewer than two known scores.
+The current allocation form is stricter: it blocks enabling attainment optimization
+when any student lacks a c-score. That UI restriction is separate from the engine
+and remains pending the team's missing-marks decision.
 Infeasible and timed-out runs are saved for inspection but cannot be exported.
 
 Successful runs can be inspected and exported as CSV with exactly these
 columns, in order: `first_name`, `last_name`, `email`, `team`.
+Cells starting with spreadsheet formula prefixes (including after whitespace),
+tabs or line breaks are prefixed with an apostrophe when exported. Stored names
+and saved allocation snapshots remain unchanged.
 
 ## Tests
 
@@ -73,3 +82,54 @@ Open `htmlcov/index.html` in a browser to see exactly which lines and
 branches are not tested. The report leaves out code that is not ours or that
 is not worth testing, such as the virtual environment, migrations, settings
 and the tests themselves.
+
+
+## Student self-registration
+
+An administrator creates an account in **Users → Create user** and selects
+**Is student**. Existing accounts remain project-management accounts by default.
+Student accounts can log in and edit their own profile but cannot create projects,
+read project cohorts, run allocations, export cohorts, or grant registration access.
+
+The project owner opens **Projects → Create self-registration project**,
+then opens **Manage student registration access**, enters the student
+account username, and grants access after checking the account identity. This
+explicitly permits updating the cohort row matching that account email. The email
+is fixed on the invitation; later profile-email changes do not switch identities.
+The student sees authorized projects on their dashboard and submits name, optional
+gender, ethnicity, schedule and ambition. Scores and other staff-owned attributes
+are preserved and cannot be submitted by students. No public account signup or
+email verification service is included; account provisioning is administrator-managed.
+
+To try this with the seeded accounts, log in as `johndoe`, create a
+self-registration project, and grant access to `studentdoe`. Then log in as
+`studentdoe` and open the project from **My registrations**. The self-registration
+project form accepts a project name only; CSV uploads use **Create project from CSV**.
+
+Self-registration saves schedule and ambition as codes (`1` or `2`). Existing
+CSV labels such as `1: Yes` remain readable and compare as the same value in the
+same-attribute policy. For these two attributes, `0` and blank values mean
+undisclosed and are ignored in comparisons. Other extra columns retain their
+original comparison behavior.
+
+The owner can revoke registration access; existing cohort data is retained. CSV
+replacement remains authoritative for the cohort, while invitations persist. An
+invited student can subsequently resubmit their registration, including after a
+CSV replacement removed their record. Saved allocation snapshots are unchanged.
+Import, invitation revocation and student submission share a project transaction
+lock on databases that support row locking. SQLite serializes writes instead.
+Apply migration 0004 before using these screens.
+
+## Integration boundary
+
+This change adds student self-registration. Two-file registration/marks imports
+are owned by the separate import PR; this branch retains main's existing
+single-file CSV workflow. Import/registration conflicts use the behavior above:
+CSV replacement changes the current cohort, while existing account invitations
+remain valid until revoked. The team should confirm this policy before merging.
+
+The registration form uses the category choices and score validation from
+migration 0003; migration 0004 adds student accounts and invitations. Both existing
+migration names and dependencies are retained for databases that already applied them.
+The original combined implementation is preserved locally on
+`backup/csv-and-registration-before-split-20261205`.

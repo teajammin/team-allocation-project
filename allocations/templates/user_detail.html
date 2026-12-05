@@ -11,6 +11,8 @@
     <dd>{{ shown_user.last_name }}</dd>
     <dt>Email</dt>
     <dd>{{ shown_user.email }}</dd>
+    <dt>Student account</dt>
+    <dd>{{ shown_user.is_student|yesno:"Yes,No" }}</dd>
     <dt>Superuser</dt>
     <dd>{{ shown_user.is_superuser|yesno:"Yes,No" }}</dd>
   </dl>

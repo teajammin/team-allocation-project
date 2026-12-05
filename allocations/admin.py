@@ -3,4 +3,8 @@ from django.contrib.auth.admin import UserAdmin
 
 from .models import User
 
-admin.site.register(User, UserAdmin)
+
+@admin.register(User)
+class AllocationUserAdmin(UserAdmin):
+    fieldsets = UserAdmin.fieldsets + (('Allocation access', {'fields': ('is_student',)}),)
+    add_fieldsets = UserAdmin.add_fieldsets + (('Allocation access', {'fields': ('is_student',)}),)
