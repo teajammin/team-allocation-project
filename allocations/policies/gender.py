@@ -15,6 +15,7 @@ LABELS = {
 
 class GenderPolicy(Policy):
     name = "Gender representation"
+    type_name = "gender"
 
     def evaluate(self, teams):
         violations = []

@@ -3,10 +3,14 @@ from .base import Policy, Violation
 
 class SameAttributePolicy(Policy):
     name = "Same attribute"
+    type_name = "same_attribute"
 
     def __init__(self, column, **kwargs):
         super().__init__(**kwargs)
         self.column = column
+
+    def settings(self):
+        return {"column": self.column}
 
     def evaluate(self, teams):
         violations = []
