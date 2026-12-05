@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <h1 class="mb-3">Saved policies</h1>
+  {% if policies %}
+    <div class="table-responsive">
+      <table class="table table-striped">
+        <thead><tr><th>Policy</th><th>Owner</th><th>Shared</th><th>Versions</th></tr></thead>
+        <tbody>
+          {% for policy in policies %}
+            <tr>
+              <td>{{ policy.name }}</td>
+              <td>{{ policy.owner.username }}</td>
+              <td>{% if policy.is_shared %}Yes{% else %}No{% endif %}</td>
+              <td>{{ policy.versions.all|length }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>No saved policies yet.</p>
+  {% endif %}
+{% endblock %}
