@@ -3,7 +3,6 @@
 {% block content %}
   <h1>Create project</h1>
   <p>Upload a UTF-8 CSV with first_name, last_name and email columns. Gender, ethnicity and c-score are optional; additional columns are retained.</p>
-  <p>Alternatively, start with an empty cohort and grant students access to register themselves.</p>
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {% include 'partials/form.html' %}

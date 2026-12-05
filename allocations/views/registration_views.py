@@ -8,9 +8,24 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from allocations.forms import RegistrationInviteForm, StudentRegistrationForm
+from allocations.registration_forms import RegistrationInviteForm, RegistrationProjectForm, StudentRegistrationForm
 from allocations.models import Project, RegistrationInvitation, Student
 from allocations.views.allocation_views import _get_project
+
+
+@login_required
+def registration_project_create(request):
+    """Create an empty project without requiring or changing the CSV upload form."""
+    if request.user.is_student:
+        raise PermissionDenied
+    form = RegistrationProjectForm(
+        request.POST if request.method == 'POST' else None, request.FILES or None,
+    )
+    if request.method == 'POST' and form.is_valid():
+        project = Project.objects.create(owner=request.user, name=form.cleaned_data['name'])
+        messages.success(request, 'Project created. Grant students access to register.')
+        return redirect('registration_invite', project_id=project.pk)
+    return render(request, 'registration_project_form.html', {'form': form})
 
 
 @login_required

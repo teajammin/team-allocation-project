@@ -27,7 +27,9 @@ python manage.py runserver
 ```
 
 Then open <http://127.0.0.1:8000/> and log in as `janedoe` (a superuser) or
-`johndoe` (a normal user). Both have the password `Allocation123`.
+`johndoe` (a normal project-management user), or `studentdoe` (a student).
+All three seeded accounts have the password `Allocation123`. Re-running `seed`
+keeps existing accounts, passwords and permissions unchanged.
 
 Run `python manage.py unseed` to delete all users again.
 
@@ -58,6 +60,9 @@ Infeasible and timed-out runs are saved for inspection but cannot be exported.
 
 Successful runs can be inspected and exported as CSV with exactly these
 columns, in order: `first_name`, `last_name`, `email`, `team`.
+Cells starting with spreadsheet formula prefixes (including after whitespace),
+tabs or line breaks are prefixed with an apostrophe when exported. Stored names
+and saved allocation snapshots remain unchanged.
 
 ## Tests
 
@@ -86,7 +91,7 @@ An administrator creates an account in **Users → Create user** and selects
 Student accounts can log in and edit their own profile but cannot create projects,
 read project cohorts, run allocations, export cohorts, or grant registration access.
 
-The project owner can create a project with **Start empty for student self-registration**,
+The project owner opens **Projects → Create self-registration project**,
 then opens **Manage student registration access**, enters the student
 account username, and grants access after checking the account identity. This
 explicitly permits updating the cohort row matching that account email. The email
@@ -95,6 +100,17 @@ The student sees authorized projects on their dashboard and submits name, option
 gender, ethnicity, schedule and ambition. Scores and other staff-owned attributes
 are preserved and cannot be submitted by students. No public account signup or
 email verification service is included; account provisioning is administrator-managed.
+
+To try this with the seeded accounts, log in as `johndoe`, create a
+self-registration project, and grant access to `studentdoe`. Then log in as
+`studentdoe` and open the project from **My registrations**. The self-registration
+project form accepts a project name only; CSV uploads use **Create project from CSV**.
+
+Self-registration saves schedule and ambition as codes (`1` or `2`). Existing
+CSV labels such as `1: Yes` remain readable and compare as the same value in the
+same-attribute policy. For these two attributes, `0` and blank values mean
+undisclosed and are ignored in comparisons. Other extra columns retain their
+original comparison behavior.
 
 The owner can revoke registration access; existing cohort data is retained. CSV
 replacement remains authoritative for the cohort, while invitations persist. An

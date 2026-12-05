@@ -1,4 +1,5 @@
 from .base import Policy, Violation
+from allocations.student_attributes import attribute_value
 
 
 class SameAttributePolicy(Policy):
@@ -17,7 +18,7 @@ class SameAttributePolicy(Policy):
         for team in teams:
             values = set()
             for student in team.students:
-                value = (student.extra or {}).get(self.column)
+                value = attribute_value(self.column, (student.extra or {}).get(self.column))
                 if value not in (None, ""):
                     values.add(value)
             if len(values) > 1:

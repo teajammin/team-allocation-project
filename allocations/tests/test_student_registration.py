@@ -1,8 +1,13 @@
+import csv
+import io
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from allocations.models import AllocationRun, Project, RegistrationInvitation, Student
+from allocations.allocator.team import Team
+from allocations.policies.same_attribute import SameAttributePolicy
 from allocations.tests.helpers import create_user
 
 
@@ -112,6 +117,8 @@ class StudentRegistrationTests(TestCase):
             for method in (self.client.get, self.client.post):
                 self.assertEqual(method(reverse(name, args=args)).status_code, 404)
         self.assertEqual(self.client.post(reverse('project_create')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('registration_project_create')).status_code, 403)
+        self.assertEqual(self.client.post(reverse('registration_project_create')).status_code, 403)
         self.assertNotContains(self.client.get(reverse('project_list')), self.project.name)
         self.assertEqual(self.client.get(reverse('user_list')).status_code, 403)
 
@@ -189,16 +196,75 @@ class StudentRegistrationTests(TestCase):
 
     def test_owner_can_start_empty_for_registration(self):
         self.client.force_login(self.owner)
-        response = self.client.post(reverse('project_create'), {'name': 'Self registration', 'start_empty': 'on'})
+        response = self.client.post(reverse('registration_project_create'), {'name': 'Self registration'})
         project = Project.objects.get(name='Self registration')
-        self.assertRedirects(response, reverse('project_detail', args=[project.pk]))
+        self.assertRedirects(response, reverse('registration_invite', args=[project.pk]))
+        self.assertEqual(project.owner, self.owner)
         self.assertFalse(project.students.exists())
 
     def test_start_empty_cannot_silently_discard_uploaded_files(self):
         self.client.force_login(self.owner)
-        response = self.client.post(reverse('project_create'), {
-            'name': 'Invalid', 'start_empty': 'on',
-            'cohort_file': SimpleUploadedFile('cohort.csv', b'first_name,last_name,email\nA,B,a@example.org\n'),
+        for field in ('cohort_file', 'registrations_file', 'marks_file'):
+            response = self.client.post(reverse('registration_project_create'), {
+                'name': 'Invalid',
+                field: SimpleUploadedFile('cohort.csv', b'first_name,last_name,email\nA,B,a@example.org\n'),
+            })
+            self.assertContains(response, 'this form creates an empty cohort')
+            self.assertFalse(Project.objects.filter(name='Invalid').exists())
+
+    def test_empty_project_creation_requires_login_and_a_name(self):
+        url = reverse('registration_project_create')
+        self.client.logout()
+        self.assertEqual(self.client.post(url, {'name': 'Unauthorized'}).status_code, 302)
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse('project_list')), url)
+        response = self.client.post(url, {'name': ''})
+        self.assertContains(response, 'This field is required')
+        self.assertEqual(Project.objects.count(), 1)
+
+    def test_import_edit_allocate_export_preserves_attribute_meaning_and_staff_marks(self):
+        self.client.force_login(self.owner)
+        content = (
+            'first_name,last_name,email,c-score,schedule,ambition,course\n'
+            f'Alice,Learner,{self.account.email},75,1: Yes,2: Meet workload,Maths\n'
+            'Peer,Student,peer@example.org,80,1: Yes,2: Meet workload,Maths\n'
+        )
+        response = self.client.post(reverse('cohort_upload', args=[self.project.pk]), {
+            'cohort_file': SimpleUploadedFile('cohort.csv', content.encode()),
         })
-        self.assertContains(response, 'leave the cohort CSV upload blank')
-        self.assertFalse(Project.objects.filter(name='Invalid').exists())
+        self.assertEqual(response.status_code, 302)
+        self.client.force_login(self.account)
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['schedule'].value(), '1')
+        self.assertEqual(form['ambition'].value(), '2')
+        self.assertEqual(self.client.post(self.url, dict(self.data, first_name='=1+1')).status_code, 302)
+        student = self.project.students.get(email=self.account.email)
+        self.assertEqual(student.c_score, 75)
+        self.assertEqual(student.extra['course'], 'Maths')
+        teams = [Team('Team 1', list(self.project.students.all()))]
+        for column in ('schedule', 'ambition'):
+            self.assertEqual(SameAttributePolicy(column).evaluate(teams), [])
+
+        self.client.force_login(self.owner)
+        self.client.post(reverse('allocation_create', args=[self.project.pk]), {
+            'min_team_size': 2, 'max_team_size': 2, 'check_attainment': 'on', 'max_spread': 15,
+        })
+        run = self.project.allocation_runs.get()
+        self.assertEqual(run.status, 'success')
+        export = self.client.get(reverse('allocation_export', args=[self.project.pk, run.pk]))
+        rows = list(csv.DictReader(io.StringIO(export.content.decode())))
+        self.assertEqual(list(rows[0]), ['first_name', 'last_name', 'email', 'team'])
+        self.assertEqual({row['email'] for row in rows}, {self.account.email, 'peer@example.org'})
+        own_row = next(row for row in rows if row['email'] == self.account.email)
+        self.assertEqual(own_row['first_name'], "'=1+1")
+        student.refresh_from_db()
+        self.assertEqual(student.first_name, '=1+1')
+
+    def test_imported_undisclosed_attributes_show_as_blank(self):
+        Student.objects.create(
+            project=self.project, email=self.account.email, first_name='Alice', last_name='Learner',
+            extra={'schedule': '0', 'ambition': '0: Not disclosed'},
+        )
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['schedule'].value(), '')
+        self.assertEqual(form['ambition'].value(), '')

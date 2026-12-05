@@ -15,6 +15,7 @@ urlpatterns = [
     path('projects/<int:project_id>/invite/<int:invitation_id>/revoke/',
          views.registration_revoke, name='registration_revoke'),
     path('projects/create/', views.project_create, name='project_create'),
+    path('projects/create/registration/', views.registration_project_create, name='registration_project_create'),
     path('projects/<int:project_id>/', views.project_detail, name='project_detail'),
     path('projects/<int:project_id>/cohort/', views.cohort_upload, name='cohort_upload'),
     path('projects/<int:project_id>/allocate/', views.allocation_create, name='allocation_create'),

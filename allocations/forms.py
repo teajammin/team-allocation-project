@@ -8,7 +8,7 @@ from django.contrib.auth.forms import (
 from django.core.exceptions import ValidationError
 
 from .cohort import parse_cohort_csv
-from .models import Student, User
+from .models import User
 
 
 class BootstrapFormMixin:
@@ -89,21 +89,12 @@ class ProjectForm(BootstrapFormMixin, forms.Form):
     """Create a project with an initial, validated student cohort."""
 
     name = forms.CharField(max_length=200, label='Project name')
-    start_empty = forms.BooleanField(required=False, label='Start empty for student self-registration')
-    cohort_file = forms.FileField(required=False, label='Cohort CSV')
+    cohort_file = forms.FileField(label='Cohort CSV')
 
-    def clean(self):
-        cleaned = super().clean()
-        upload = cleaned.get('cohort_file')
-        if cleaned.get('start_empty'):
-            if upload:
-                raise ValidationError('To start empty, leave the cohort CSV upload blank.')
-            cleaned['students'] = []
-        elif upload:
-            cleaned['students'] = parse_cohort_csv(upload)
-        else:
-            self.add_error('cohort_file', 'Upload a cohort CSV or choose to start empty.')
-        return cleaned
+    def clean_cohort_file(self):
+        uploaded_file = self.cleaned_data['cohort_file']
+        self.cleaned_data['students'] = parse_cohort_csv(uploaded_file)
+        return uploaded_file
 
 
 class CohortUploadForm(BootstrapFormMixin, forms.Form):
@@ -157,48 +148,3 @@ class AllocationForm(BootstrapFormMixin, forms.Form):
                     'The attainment check requires a c-score for every student.'
                 )
         return cleaned_data
-
-
-class RegistrationInviteForm(BootstrapFormMixin, forms.Form):
-    username = forms.CharField(max_length=150, label='Student account username')
-
-    def clean_username(self):
-        username = self.cleaned_data['username']
-        try:
-            self.student_user = User.objects.get(
-                username=username, is_student=True, is_active=True, is_superuser=False, is_staff=False,
-            )
-        except User.DoesNotExist:
-            raise ValidationError('Enter an active student account created by an administrator.')
-        return username
-
-
-class StudentRegistrationForm(BootstrapFormMixin, forms.ModelForm):
-    """Only self-reported allocation attributes are writable by students."""
-
-    schedule = forms.ChoiceField(required=False, choices=[('', 'Not disclosed'), ('1', 'Yes'), ('2', 'No')])
-    ambition = forms.ChoiceField(required=False, choices=[
-        ('', 'Not disclosed'), ('1', 'Exceed workload'), ('2', 'Meet workload'),
-    ])
-
-    class Meta:
-        model = Student
-        fields = ['first_name', 'last_name', 'gender', 'ethnicity']
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        for field in ('schedule', 'ambition'):
-            self.fields[field].initial = str(self.instance.extra.get(field) or '').split(':')[0].strip()
-
-    def save(self, commit=True):
-        student = super().save(commit=False)
-        student.extra = dict(student.extra)
-        for field in ('schedule', 'ambition'):
-            value = self.cleaned_data[field]
-            if value:
-                student.extra[field] = value
-            else:
-                student.extra.pop(field, None)
-        if commit:
-            student.save()
-        return student

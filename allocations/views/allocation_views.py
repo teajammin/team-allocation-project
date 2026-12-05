@@ -11,6 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from allocations.allocation_service import run_allocation
 from allocations.allocator.result import Status
+from allocations.csv_export import spreadsheet_cell
 from allocations.forms import AllocationForm, CohortUploadForm, ProjectForm
 from allocations.models import Project, Student
 from allocations.policies.attainment import AttainmentPolicy
@@ -170,9 +171,9 @@ def allocation_export(request, project_id, run_id):
     for team in allocation_run.teams:
         for student in team['students']:
             writer.writerow([
-                student['first_name'],
-                student['last_name'],
-                student['email'],
-                team['name'],
+                spreadsheet_cell(student['first_name']),
+                spreadsheet_cell(student['last_name']),
+                spreadsheet_cell(student['email']),
+                spreadsheet_cell(team['name']),
             ])
     return response

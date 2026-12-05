@@ -3,7 +3,12 @@
 {% block content %}
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h1>Projects</h1>
-    {% if not user.is_student %}<a class="btn btn-primary" href="{% url 'project_create' %}">Create project</a>{% endif %}
+    {% if not user.is_student %}
+      <div>
+        <a class="btn btn-primary" href="{% url 'project_create' %}">Create project from CSV</a>
+        <a class="btn btn-outline-primary" href="{% url 'registration_project_create' %}">Create self-registration project</a>
+      </div>
+    {% endif %}
   </div>
   {% if projects %}
     <div class="table-responsive">

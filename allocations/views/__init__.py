@@ -25,4 +25,9 @@ from .user_management_views import (
     user_update,
 )
 
-from .registration_views import registration_invite, registration_revoke, student_registration
+from .registration_views import (
+    registration_invite,
+    registration_project_create,
+    registration_revoke,
+    student_registration,
+)
