@@ -1,4 +1,4 @@
-"""The reference workload from the brief: about 300 students and every policy family."""
+"""The workload from the brief: about 300 students and every policy family."""
 
 import random
 import time
@@ -12,7 +12,7 @@ from allocations.allocator.team_sizes import team_sizes
 from allocations.policies.attainment import AttainmentPolicy
 from allocations.policies.base import allocation_penalty
 from allocations.policies.ethnicity import EthnicityPolicy
-from allocations.policies.gender import MAN, OTHER, WOMAN, GenderPolicy
+from allocations.policies.gender import MAN, NON_BINARY, WOMAN, GenderPolicy
 from allocations.policies.same_attribute import SameAttributePolicy
 from allocations.policies.team_size import TeamSizePolicy
 from allocations.tests.allocator.helpers import make_student
@@ -34,7 +34,7 @@ def reference_cohort(size):
         make_student(
             number,
             c_score=rng.randint(30, 90),
-            gender=rng.choices([WOMAN, MAN, OTHER, None], weights=[40, 50, 3, 7])[0],
+            gender=rng.choices([WOMAN, MAN, NON_BINARY, None], weights=[40, 50, 3, 7])[0],
             ethnicity=rng.choice(['1', '2', '3', '4', '5', None]),
             extra={'schedule': rng.choice(['1', '2'])},
         )
