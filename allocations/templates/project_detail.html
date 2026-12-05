@@ -36,7 +36,7 @@
 
   <section class="mb-5">
     <h2>Replace cohort</h2>
-    <p>The existing cohort is replaced only if both CSV files pass validation (or the legacy combined CSV passes validation). Previously saved allocation runs remain available.</p>
+    <p>The existing cohort is replaced only if every row in the new CSV passes validation. Previously saved allocation runs remain available.</p>
     <form method="post" enctype="multipart/form-data" action="{% url 'cohort_upload' project.id %}">
       {% csrf_token %}
       {% include 'partials/form.html' with form=upload_form %}

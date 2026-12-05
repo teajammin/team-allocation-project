@@ -7,7 +7,7 @@ from django.contrib.auth.forms import (
 )
 from django.core.exceptions import ValidationError
 
-from .cohort import parse_cohort_csv, parse_two_file_cohort
+from .cohort import parse_cohort_csv
 from .models import Student, User
 
 
@@ -85,42 +85,36 @@ class UserUpdateForm(BootstrapFormMixin, forms.ModelForm):
         fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'is_student']
 
 
-class CohortUploadForm(BootstrapFormMixin, forms.Form):
-    """Accept either a registration/marks pair or the legacy combined CSV."""
-
-    registrations_file = forms.FileField(required=False, label='Registrations CSV')
-    marks_file = forms.FileField(required=False, label='Marks CSV')
-    cohort_file = forms.FileField(required=False, label='Combined cohort CSV (legacy)')
-
-    def clean(self):
-        cleaned = super().clean()
-        registrations = cleaned.get('registrations_file')
-        marks = cleaned.get('marks_file')
-        combined = cleaned.get('cohort_file')
-        if cleaned.get('start_empty'):
-            if combined or registrations or marks:
-                raise ValidationError('To start empty, leave all CSV uploads blank.')
-            cleaned['students'] = []
-            return cleaned
-        if combined and (registrations or marks):
-            raise ValidationError('Upload either the two CSV files or a combined CSV, not both.')
-        if combined:
-            cleaned['students'] = parse_cohort_csv(combined)
-        elif registrations and marks:
-            report = parse_two_file_cohort(registrations, marks)
-            cleaned['students'] = report.students
-            cleaned['import_report'] = report
-        else:
-            raise ValidationError('Upload both registrations and marks CSVs, or one combined cohort CSV.')
-        return cleaned
-
-
-class ProjectForm(CohortUploadForm):
-    """Create a project using the shared upload validation."""
+class ProjectForm(BootstrapFormMixin, forms.Form):
+    """Create a project with an initial, validated student cohort."""
 
     name = forms.CharField(max_length=200, label='Project name')
     start_empty = forms.BooleanField(required=False, label='Start empty for student self-registration')
-    field_order = ['name', 'start_empty', 'registrations_file', 'marks_file', 'cohort_file']
+    cohort_file = forms.FileField(required=False, label='Cohort CSV')
+
+    def clean(self):
+        cleaned = super().clean()
+        upload = cleaned.get('cohort_file')
+        if cleaned.get('start_empty'):
+            if upload:
+                raise ValidationError('To start empty, leave the cohort CSV upload blank.')
+            cleaned['students'] = []
+        elif upload:
+            cleaned['students'] = parse_cohort_csv(upload)
+        else:
+            self.add_error('cohort_file', 'Upload a cohort CSV or choose to start empty.')
+        return cleaned
+
+
+class CohortUploadForm(BootstrapFormMixin, forms.Form):
+    """Validate a replacement cohort before changing the project."""
+
+    cohort_file = forms.FileField(label='Cohort CSV')
+
+    def clean_cohort_file(self):
+        uploaded_file = self.cleaned_data['cohort_file']
+        self.cleaned_data['students'] = parse_cohort_csv(uploaded_file)
+        return uploaded_file
 
 
 class AllocationForm(BootstrapFormMixin, forms.Form):

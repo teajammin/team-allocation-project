@@ -1,7 +1,7 @@
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from allocations.cohort import replace_cohort
 from allocations.models import AllocationRun, Project, RegistrationInvitation, Student
 from allocations.tests.helpers import create_user
 
@@ -144,10 +144,15 @@ class StudentRegistrationTests(TestCase):
 
     def test_import_preserves_invitation_and_staff_score_on_resubmission(self):
         self.client.post(self.url, self.data)
-        replace_cohort(self.project, [{
-            'first_name': 'Imported', 'last_name': 'Learner', 'email': self.account.email,
-            'c_score': 75, 'extra': {'course': 'Maths'},
-        }])
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse('cohort_upload', args=[self.project.pk]), {
+            'cohort_file': SimpleUploadedFile('cohort.csv', (
+                'first_name,last_name,email,c-score,course\n'
+                f'Imported,Learner,{self.account.email},75,Maths\n'
+            ).encode()),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.client.force_login(self.account)
         self.client.post(self.url, self.data)
         student = self.project.students.get()
         self.assertEqual(student.c_score, 75)
@@ -181,3 +186,19 @@ class StudentRegistrationTests(TestCase):
         self.client.force_login(self.owner)
         self.client.post(reverse('registration_revoke', args=[self.project.pk, self.invitation.pk]))
         self.assertEqual(self.project.students.count(), 1)
+
+    def test_owner_can_start_empty_for_registration(self):
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse('project_create'), {'name': 'Self registration', 'start_empty': 'on'})
+        project = Project.objects.get(name='Self registration')
+        self.assertRedirects(response, reverse('project_detail', args=[project.pk]))
+        self.assertFalse(project.students.exists())
+
+    def test_start_empty_cannot_silently_discard_uploaded_files(self):
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse('project_create'), {
+            'name': 'Invalid', 'start_empty': 'on',
+            'cohort_file': SimpleUploadedFile('cohort.csv', b'first_name,last_name,email\nA,B,a@example.org\n'),
+        })
+        self.assertContains(response, 'leave the cohort CSV upload blank')
+        self.assertFalse(Project.objects.filter(name='Invalid').exists())

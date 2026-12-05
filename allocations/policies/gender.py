@@ -2,13 +2,15 @@ from collections import Counter
 
 from .base import Policy, Violation
 
-UNKNOWN = "0"
 WOMAN = "1"
 MAN = "2"
-NON_BINARY = "3"
-OTHER = NON_BINARY  # Compatibility with the allocator reference workload and main API.
+OTHER = "3"
 
-GENDER_LABELS = {WOMAN: "woman", MAN: "man"}
+LABELS = {
+    WOMAN: "woman",
+    MAN: "man",
+    OTHER: "non-binary or other student",
+}
 
 
 class GenderPolicy(Policy):
@@ -16,29 +18,28 @@ class GenderPolicy(Policy):
     type_name = "gender"
 
     def evaluate(self, teams):
-        total_counts = Counter(
-            student.gender for team in teams for student in team.students
-        )
         violations = []
         for team in teams:
             counts = Counter(
                 student.gender
                 for student in team.students
-                if student.gender in GENDER_LABELS
+                if student.gender is not None
             )
             for gender, count in counts.items():
                 if count != 1:
                     continue
-                label = GENDER_LABELS[gender]
-                is_unavoidable = total_counts[gender] == 1
-                message = f"{team.name} has only one {label}"
-                if is_unavoidable:
-                    message += f" (unavoidable: only one {label} in the cohort)"
+                if gender == OTHER and self._rest_of_team_is_diverse(counts):
+                    continue
+                label = LABELS.get(gender, f"student of gender {gender}")
                 violations.append(Violation(
                     policy_name=self.name,
                     team_name=team.name,
+                    message=f"{team.name} has only one {label}",
                     is_hard=self.is_hard,
-                    message=message,
-                    is_unavoidable=is_unavoidable,
                 ))
         return violations
+
+    @staticmethod
+    def _rest_of_team_is_diverse(counts):
+        other_genders = [g for g in counts if g != OTHER]
+        return len(other_genders) >= 2

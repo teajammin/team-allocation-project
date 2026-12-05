@@ -2,8 +2,8 @@
 
 {% block content %}
   <h1>Create project</h1>
-  <p>Upload registrations and marks as two UTF-8 CSV files, or use one legacy combined CSV. Registrations require first_name, last_name, email; marks require name, email, c-score. Missing marks are retained as empty scores and reported after import.</p>
-  <p>You can also start with an empty cohort and grant students access to complete their own registrations.</p>
+  <p>Upload a UTF-8 CSV with first_name, last_name and email columns. Gender, ethnicity and c-score are optional; additional columns are retained.</p>
+  <p>Alternatively, start with an empty cohort and grant students access to register themselves.</p>
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {% include 'partials/form.html' %}

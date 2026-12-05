@@ -9,7 +9,6 @@ from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
-from allocations.cohort import replace_cohort
 from allocations.allocation_service import run_allocation
 from allocations.allocator.result import Status
 from allocations.forms import AllocationForm, CohortUploadForm, ProjectForm
@@ -67,7 +66,7 @@ def project_create(request):
                     for student_data in form.cleaned_data['students']
                 ])
             messages.success(request, 'Project created and cohort imported.')
-            return _import_response(request, project, form)
+            return redirect('project_detail', project_id=project.id)
     else:
         form = ProjectForm()
     return render(request, 'project_form.html', {'form': form})
@@ -104,15 +103,15 @@ def cohort_upload(request, project_id):
             'runs': project.allocation_runs.all(),
         })
 
-    replace_cohort(project, form.cleaned_data['students'])
+    with transaction.atomic():
+        # Serialize replacement with student submissions and invitation revocation.
+        Project.objects.select_for_update().get(pk=project.pk)
+        project.students.all().delete()
+        Student.objects.bulk_create([
+            Student(project=project, **student_data)
+            for student_data in form.cleaned_data['students']
+        ])
     messages.success(request, 'The project cohort has been replaced.')
-    return _import_response(request, project, form)
-
-
-def _import_response(request, project, form):
-    report = form.cleaned_data.get('import_report')
-    if report is not None:
-        return render(request, 'cohort_import_report.html', {'project': project, 'report': report})
     return redirect('project_detail', project_id=project.id)
 
 
@@ -149,14 +148,6 @@ def allocation_run_detail(request, project_id, run_id):
     })
 
 
-def _safe_csv_cell(value):
-    """Keep spreadsheet formula prefixes as text, including after whitespace."""
-    text = str(value)
-    if text.lstrip().startswith(('=', '+', '-', '@')) or text.startswith(('\t', '\r', '\n')):
-        return "'" + text
-    return text
-
-
 @login_required
 def allocation_export(request, project_id, run_id):
     """Export a successful allocation in the prescribed four-column format."""
@@ -178,7 +169,7 @@ def allocation_export(request, project_id, run_id):
     writer.writerow(['first_name', 'last_name', 'email', 'team'])
     for team in allocation_run.teams:
         for student in team['students']:
-            writer.writerow(_safe_csv_cell(value) for value in [
+            writer.writerow([
                 student['first_name'],
                 student['last_name'],
                 student['email'],

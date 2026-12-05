@@ -22,7 +22,7 @@ python3.12 -m venv venv
 source venv/bin/activate          # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed             # Adds sample users, projects and students
+python manage.py seed             # Adds sample users
 python manage.py runserver
 ```
 
@@ -74,44 +74,8 @@ branches are not tested. The report leaves out code that is not ours or that
 is not worth testing, such as the virtual environment, migrations, settings
 and the tests themselves.
 
-## Two-file import service
 
-`allocations.cohort.parse_two_file_cohort(registrations_file, marks_file)`
-validates both CSV files and returns a `CohortImportResult` with:
-
-- `students`: registered student dictionaries ready for `Student(project=..., **row)`.
-- `registered_without_marks`: registered students whose score is missing (`None`).
-- `marks_only`: marks rows without a matching registration, excluded from students.
-
-Registrations require `first_name,last_name,email`; gender and ethnicity are
-optional, and additional attributes such as schedule and ambition are retained
-in `extra`. Marks require `name,email,c-score`. Emails are matched ignoring case
-and surrounding whitespace. Registration names are authoritative. Blank scores
-and header-only marks files are allowed; zero is a valid score. In the two-file
-workflow, scores come only from the marks file. Invalid files raise Django
-`ValidationError` with the file type and row details where available.
-
-`import_two_file_cohort(project, registrations_file, marks_file)` validates first,
-then replaces the project's students in a transaction and returns the same
-report. The caller must enforce project permissions. Allocation snapshots remain
-unchanged. The create-project and replace-cohort pages accept the registration/marks pair
-and show both mismatch lists after import. The legacy combined CSV remains
-supported; mixing the two formats is rejected.
-
-Apply migrations with `python manage.py migrate`. Migration 0003 adds model
-validation while retaining the existing Project/Student schema and nullable
-scores. Seed sample projects with `python manage.py seed`.
-
-Run the relevant tests and lint checks with:
-
-```sh
-python manage.py test allocations.tests.test_cohort_import allocations.tests.test_student_models allocations.tests.commands.test_seed_cohorts allocations.tests.test_allocation_workflow
-python manage.py makemigrations --check --dry-run
-python -m flake8
-```
-
-
-## Student self-registration (local extension)
+## Student self-registration
 
 An administrator creates an account in **Users → Create user** and selects
 **Is student**. Existing accounts remain project-management accounts by default.
@@ -136,16 +100,16 @@ Import, invitation revocation and student submission share a project transaction
 lock on databases that support row locking. SQLite serializes writes instead.
 Apply migration 0004 before using these screens.
 
-## Review follow-up
+## Integration boundary
 
-- Blank CSV rows, including trailing and whitespace-only rows, are skipped.
-  Malformed non-empty rows still produce validation errors with line numbers.
-- The adversarial tests from `origin/feature/import-tests` are included locally;
-  the three blank-line tests now run without expected-failure decorators.
-- `cohort_helpers.py`, `marks_small.csv`, and `registrations_small.csv` are
-  byte-identical to both that branch and `origin/feature/test-data`, so one existing shared copy is retained.
-- `seed` now includes projects and students; the separate `seed_role1` command
-  has been removed. Seeding preserves existing users and is repeatable.
-- Missing marks still mean an empty score and a visible import report. This is
-  the existing behavior, pending the team's decision and meeting minutes; it
-  does not claim agreement with PR #10's stricter behavior.
+This change adds student self-registration. Two-file registration/marks imports
+are owned by the separate import PR; this branch retains main's existing
+single-file CSV workflow. Import/registration conflicts use the behavior above:
+CSV replacement changes the current cohort, while existing account invitations
+remain valid until revoked. The team should confirm this policy before merging.
+
+The registration form uses the category choices and score validation from
+migration 0003; migration 0004 adds student accounts and invitations. Both existing
+migration names and dependencies are retained for databases that already applied them.
+The original combined implementation is preserved locally on
+`backup/csv-and-registration-before-split-20261205`.
