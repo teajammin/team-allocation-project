@@ -9,7 +9,7 @@
     <ul>
       {% for invitation in invitations %}
         <li><a href="{% url 'student_registration' invitation.id %}">{{ invitation.project.name }}</a>
-          — {% if invitation.submitted_at %}Submitted; you can update your details{% else %}Not submitted{% endif %}</li>
+          - {% if invitation.submitted_at %}Submitted; you can update your details{% else %}Not submitted{% endif %}</li>
       {% empty %}<li>No registration invitations yet.</li>{% endfor %}
     </ul>
   {% else %}

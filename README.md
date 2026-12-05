@@ -49,7 +49,11 @@ conditions in priority order (gender before attainment). Unmet soft conditions
 are listed with the run. If a hard condition is still broken when time runs
 out, no teams are returned and the run is marked timed out; this does not mean
 that no valid allocation exists. Team sizes that cannot be met are reported as
-infeasible. The attainment check requires a c-score for every student.
+infeasible. The attainment policy evaluates available c-scores, ignoring missing
+scores and skipping spread evaluation for teams with fewer than two known scores.
+The current allocation form is stricter: it blocks enabling attainment optimization
+when any student lacks a c-score. That UI restriction is separate from the engine
+and remains pending the team's missing-marks decision.
 Infeasible and timed-out runs are saved for inspection but cannot be exported.
 
 Successful runs can be inspected and exported as CSV with exactly these
