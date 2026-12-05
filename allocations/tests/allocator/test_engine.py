@@ -3,7 +3,7 @@ from django.test import SimpleTestCase
 from allocations.allocator.engine import allocate
 from allocations.allocator.result import Status
 from allocations.policies.team_size import TeamSizePolicy
-from allocations.tests.allocator.helpers import make_students, make_student
+from allocations.tests.allocator.helpers import ids_by_team, make_students, make_student
 from allocations.policies.base import get_violations
 from allocations.policies.gender import MAN, WOMAN, GenderPolicy
 
@@ -17,12 +17,6 @@ def alternating_genders():
     return [make_student(number, c_score=number, gender=gender) for number, gender in enumerate(genders)]
 
 
-def student_ids(teams):
-    """Return each team's student ids, so two allocations can be compared."""
-    return [[student.id for student in team.students] for team in teams]
-
-
-# Tests of allocate
 class AllocateTestCase(SimpleTestCase):
 
     def test_impossible_team_sizes_are_infeasible(self):
@@ -59,7 +53,6 @@ class AllocateTestCase(SimpleTestCase):
         self.assertEqual(get_violations(result.teams, FOUR_TO_FIVE), [])
 
 
-# Tests of allocate with policies other than team size
 class AllocateWithPoliciesTestCase(SimpleTestCase):
 
     def test_unmet_soft_conditions_are_reported_on_success(self):
@@ -83,4 +76,4 @@ class AllocateWithPoliciesTestCase(SimpleTestCase):
     def test_same_seed_gives_the_same_teams(self):
         first = allocate(alternating_genders(), FOUR_TO_FIVE + [HARD_GENDER], seed=3, time_limit=5)
         second = allocate(alternating_genders(), FOUR_TO_FIVE + [HARD_GENDER], seed=3, time_limit=5)
-        self.assertEqual(student_ids(first.teams), student_ids(second.teams))
+        self.assertEqual(ids_by_team(first.teams), ids_by_team(second.teams))

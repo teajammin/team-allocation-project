@@ -151,3 +151,6 @@ MESSAGE_TAGS = {
 # so they use a fast (but insecure) password hasher to run more quickly.
 if 'test' in sys.argv:
     PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+
+# Seconds the allocator may search; the whole request must finish within 30 s on PythonAnywhere.
+ALLOCATION_TIME_LIMIT = 20
