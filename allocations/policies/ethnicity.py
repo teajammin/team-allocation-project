@@ -15,6 +15,7 @@ ETHNICITY_LABELS = {
 
 class EthnicityPolicy(Policy):
     name = "Ethnicity diversity"
+    type_name = "ethnicity"
 
     def evaluate(self, teams):
         total_counts = Counter(

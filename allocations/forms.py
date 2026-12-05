@@ -124,17 +124,17 @@ class ProjectForm(CohortUploadForm):
 
 
 class AllocationForm(BootstrapFormMixin, forms.Form):
-    """Configure team size and optional post-allocation policy checks."""
+    """Configure team size and optional allocation optimization policies."""
 
     min_team_size = forms.IntegerField(min_value=1, max_value=100, initial=4)
     max_team_size = forms.IntegerField(min_value=1, max_value=100, initial=5)
     check_gender = forms.BooleanField(
         required=False,
-        label='Report gender representation findings',
+        label='Optimize gender representation',
     )
     check_attainment = forms.BooleanField(
         required=False,
-        label='Report prior attainment findings',
+        label='Optimize prior attainment balance',
     )
     max_spread = forms.IntegerField(
         required=False,

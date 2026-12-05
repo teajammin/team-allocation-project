@@ -10,12 +10,11 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from allocations.cohort import replace_cohort
-from allocations.allocator.engine import allocate
+from allocations.allocation_service import run_allocation
 from allocations.allocator.result import Status
 from allocations.forms import AllocationForm, CohortUploadForm, ProjectForm
-from allocations.models import AllocationRun, Project, Student
+from allocations.models import Project, Student
 from allocations.policies.attainment import AttainmentPolicy
-from allocations.policies.base import get_violations
 from allocations.policies.gender import GenderPolicy
 from allocations.policies.team_size import TeamSizePolicy
 
@@ -31,6 +30,16 @@ def _accessible_projects(user):
 
 def _get_project(user, project_id):
     return get_object_or_404(_accessible_projects(user), id=project_id)
+
+
+def _build_policies(options):
+    """Turn the allocation form's options into policies, with gender ranked above attainment."""
+    policies = [TeamSizePolicy(min_size=options['min_team_size'], max_size=options['max_team_size'])]
+    if options['check_gender']:
+        policies.append(GenderPolicy(priority=1))
+    if options['check_attainment']:
+        policies.append(AttainmentPolicy(max_spread=options['max_spread'], priority=2))
+    return policies
 
 
 @login_required
@@ -109,7 +118,7 @@ def _import_response(request, project, form):
 
 @login_required
 def allocation_create(request, project_id):
-    """Run the unchanged allocator and save the result and policy checks."""
+    """Allocate the project's cohort with the chosen policies and show the saved run."""
     project = _get_project(request.user, project_id)
     students = list(project.students.all())
     if request.method != 'POST':
@@ -125,64 +134,13 @@ def allocation_create(request, project_id):
             'runs': project.allocation_runs.all(),
         })
 
-    options = {
-        'check_gender': form.cleaned_data['check_gender'],
-        'check_attainment': form.cleaned_data['check_attainment'],
-        'max_spread': form.cleaned_data['max_spread'],
-    }
-    policies = [TeamSizePolicy(
-        min_size=form.cleaned_data['min_team_size'],
-        max_size=form.cleaned_data['max_team_size'],
-    )]
-    evaluation_policies = []
-    if options['check_gender']:
-        evaluation_policies.append(GenderPolicy())
-    if options['check_attainment']:
-        evaluation_policies.append(AttainmentPolicy(max_spread=options['max_spread']))
-
-    result = allocate(students, policies)
-    teams = []
-    violations = []
-    if result.status == Status.SUCCESS:
-        teams = [
-            {
-                'name': team.name,
-                'students': [
-                    {
-                        'first_name': student.first_name,
-                        'last_name': student.last_name,
-                        'email': student.email,
-                    }
-                    for student in team.students
-                ],
-            }
-            for team in result.teams
-        ]
-        violations = [
-            {
-                'policy_name': violation.policy_name,
-                'team_name': violation.team_name,
-                'message': violation.message,
-            }
-            for violation in get_violations(result.teams, evaluation_policies)
-        ]
-
-    allocation_run = AllocationRun.objects.create(
-        project=project,
-        status=result.status.value,
-        message=result.message,
-        min_team_size=policies[0].min_size,
-        max_team_size=policies[0].max_size,
-        policies=options,
-        teams=teams,
-        violations=violations,
-    )
+    allocation_run = run_allocation(project, _build_policies(form.cleaned_data), dict(form.cleaned_data))
     return redirect('allocation_run_detail', project_id=project.id, run_id=allocation_run.id)
 
 
 @login_required
 def allocation_run_detail(request, project_id, run_id):
-    """Inspect one saved allocation and its post-allocation policy findings."""
+    """Inspect one saved allocation and its unmet policy findings."""
     project = _get_project(request.user, project_id)
     allocation_run = get_object_or_404(project.allocation_runs, id=run_id)
     return render(request, 'allocation_run_detail.html', {

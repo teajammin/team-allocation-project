@@ -3,6 +3,7 @@
 
 def team_sizes(num_students, min_size, max_size):
     """Return a list of team sizes using the fewest teams possible.
+
     Each size is between min_size and max_size, and the sizes add up to num_students.
     Return [] for 0 students, or None if the students cannot be split within size limits."""
 

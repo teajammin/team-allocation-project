@@ -42,13 +42,15 @@ attributes. Email addresses must be unique within a cohort (case-insensitive).
 Uploads are rejected in full if any row is invalid; replacing a cohort leaves
 existing allocation-run snapshots intact.
 
-Allocation runs use the configured minimum and maximum team sizes and call
-`allocate(students, policies)` as implemented. The current allocator uses
-`c-score` to order students while forming teams and only enforces team-size
-limits. Optional gender and attainment checks are evaluated after allocation
-and reported as findings; they do not influence team formation or guarantee a
-policy-compliant allocation. The attainment check requires a c-score for every
-student. Infeasible runs are saved for inspection but cannot be exported.
+Allocation runs pass the chosen policies to `allocate(students, policies)`. Teams
+start sorted by c-score, then a swap search improves them for up to 20 seconds
+(`ALLOCATION_TIME_LIMIT` in settings): hard conditions first, then soft
+conditions in priority order (gender before attainment). Unmet soft conditions
+are listed with the run. If a hard condition is still broken when time runs
+out, no teams are returned and the run is marked timed out; this does not mean
+that no valid allocation exists. Team sizes that cannot be met are reported as
+infeasible. The attainment check requires a c-score for every student.
+Infeasible and timed-out runs are saved for inspection but cannot be exported.
 
 Successful runs can be inspected and exported as CSV with exactly these
 columns, in order: `first_name`, `last_name`, `email`, `team`.

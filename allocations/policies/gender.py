@@ -6,12 +6,14 @@ UNKNOWN = "0"
 WOMAN = "1"
 MAN = "2"
 NON_BINARY = "3"
+OTHER = NON_BINARY  # Compatibility with the allocator reference workload and main API.
 
 GENDER_LABELS = {WOMAN: "woman", MAN: "man"}
 
 
 class GenderPolicy(Policy):
     name = "Gender representation"
+    type_name = "gender"
 
     def evaluate(self, teams):
         total_counts = Counter(
