@@ -25,7 +25,7 @@ from .user_management_views import (
     user_update,
 )
 
-from .policy_views import policy_create, policy_list
+from .policy_views import policy_create, policy_detail, policy_list
 
 from .registration_views import (
     registration_invite,

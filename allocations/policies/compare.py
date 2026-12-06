@@ -49,3 +49,15 @@ def _hardness(rule):
 def _label(rule_type):
     policy_class = POLICY_TYPES.get(rule_type)
     return policy_class.name if policy_class else rule_type
+
+
+def describe_rule(rule):
+    """One line summary of a saved rule, e.g. 'Prior attainment (soft, priority 2): max_spread 15'."""
+    details = _hardness(rule)
+    if rule.get("priority") is not None:
+        details += f", priority {rule['priority']}"
+    text = f"{_label(rule['type'])} ({details})"
+    settings = rule.get("settings", {})
+    if settings:
+        text += ": " + ", ".join(f"{key} {value}" for key, value in sorted(settings.items()))
+    return text

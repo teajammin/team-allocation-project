@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from allocations.policies.compare import compare_rule_sets
+from allocations.policies.compare import compare_rule_sets, describe_rule
 
 TEAM_SIZE = {
     "type": "team_size", "is_hard": True, "priority": None,
@@ -55,3 +55,11 @@ class CompareRuleSetsTests(SimpleTestCase):
     def test_unregistered_type_uses_raw_name(self):
         rule = {"type": "mystery", "is_hard": False, "priority": 1, "settings": {}}
         self.assertEqual(messages(compare_rule_sets([], [rule])), ["Added mystery"])
+
+
+class DescribeRuleTests(SimpleTestCase):
+    def test_soft_rule_with_priority_and_settings(self):
+        self.assertEqual(describe_rule(ATTAINMENT), "Prior attainment (soft, priority 2): max_spread 15")
+
+    def test_hard_rule_without_priority(self):
+        self.assertEqual(describe_rule(TEAM_SIZE), "Team size (hard): max_size 5, min_size 4")

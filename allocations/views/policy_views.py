@@ -4,9 +4,10 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 
 from allocations.models import SavedPolicy
+from allocations.policies.compare import describe_rule
 from allocations.policy_forms import PolicyForm
 
 
@@ -38,7 +39,21 @@ def policy_create(request):
                 )
                 policy.save_new_version(form.rules(), request.user, form.cleaned_data['note'])
             messages.success(request, 'Policy saved as version 1.')
-            return redirect('policy_list')
+            return redirect('policy_detail', policy_id=policy.id)
     else:
         form = PolicyForm()
     return render(request, 'policy_form.html', {'form': form})
+
+
+@login_required
+def policy_detail(request, policy_id):
+    """Show one saved policy and every version of its rules, newest first."""
+    _require_staff(request.user)
+    policy = get_object_or_404(SavedPolicy.visible_to(request.user), id=policy_id)
+    versions = []
+    for version in policy.versions.select_related('created_by').order_by('-number'):
+        versions.append({
+            'version': version,
+            'rules': [describe_rule(rule) for rule in version.rules],
+        })
+    return render(request, 'policy_detail.html', {'policy': policy, 'versions': versions})

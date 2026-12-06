@@ -2,6 +2,9 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import SavedPolicy
+from allocations.policies.attainment import AttainmentPolicy
+from allocations.policies.registry import policies_to_list
+from allocations.policies.team_size import TeamSizePolicy
 from allocations.tests.helpers import create_user
 
 
@@ -58,8 +61,8 @@ class PolicyCreateTests(TestCase):
 
     def test_valid_form_saves_version_one(self):
         response = self.client.post(self.url, self.form_data())
-        self.assertRedirects(response, reverse('policy_list'))
         policy = SavedPolicy.objects.get(name='SEG default')
+        self.assertRedirects(response, reverse('policy_detail', args=[policy.id]))
         version = policy.latest_version()
         self.assertEqual(version.number, 1)
         self.assertEqual([rule['type'] for rule in version.rules], ['team_size', 'attainment'])
@@ -85,3 +88,39 @@ class PolicyCreateTests(TestCase):
         response = self.client.post(self.url, self.form_data(use_same_attribute='on'))
         self.assertContains(response, 'Enter the column')
         self.assertFalse(SavedPolicy.objects.exists())
+
+
+class PolicyDetailTests(TestCase):
+    def setUp(self):
+        self.user = create_user()
+        self.other = create_user('janedoe', 'Jane', 'Doe')
+        self.client.force_login(self.user)
+        self.policy = SavedPolicy.objects.create(owner=self.user, name='SEG default')
+        self.policy.save_new_version(policies_to_list([
+            TeamSizePolicy(min_size=4, max_size=5),
+            AttainmentPolicy(max_spread=15, priority=2),
+        ]), self.user, 'first try')
+        self.policy.save_new_version(policies_to_list([
+            TeamSizePolicy(min_size=4, max_size=5),
+            AttainmentPolicy(max_spread=10, priority=2),
+        ]), self.user)
+
+    def get(self, policy):
+        return self.client.get(reverse('policy_detail', args=[policy.id]))
+
+    def test_shows_every_version_newest_first(self):
+        response = self.get(self.policy)
+        self.assertEqual([item['version'].number for item in response.context['versions']], [2, 1])
+
+    def test_shows_rules_and_note(self):
+        response = self.get(self.policy)
+        self.assertContains(response, 'Prior attainment (soft, priority 2): max_spread 15')
+        self.assertContains(response, 'first try')
+
+    def test_other_users_private_policy_is_hidden(self):
+        private = SavedPolicy.objects.create(owner=self.other, name='Private')
+        self.assertEqual(self.get(private).status_code, 404)
+
+    def test_other_users_shared_policy_is_shown(self):
+        shared = SavedPolicy.objects.create(owner=self.other, name='Shared', is_shared=True)
+        self.assertEqual(self.get(shared).status_code, 200)
