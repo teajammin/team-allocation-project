@@ -45,6 +45,26 @@ class PolicyForm(BootstrapFormMixin, forms.Form):
     same_attribute_priority = forms.IntegerField(required=False, min_value=1, label='Priority')
     column = forms.CharField(required=False, max_length=100, label='Column name')
 
+    @staticmethod
+    def initial_from(policy, rules):
+        """Fill the form from a saved policy so it can be edited."""
+        initial = {'name': policy.name, 'is_shared': policy.is_shared}
+        for rule in rules:
+            key = rule['type']
+            settings = rule.get('settings', {})
+            if key == 'team_size':
+                initial['min_team_size'] = settings.get('min_size')
+                initial['max_team_size'] = settings.get('max_size')
+                continue
+            initial[f'use_{key}'] = True
+            initial[f'{key}_is_hard'] = rule['is_hard']
+            initial[f'{key}_priority'] = rule.get('priority')
+            if key == 'attainment':
+                initial['max_spread'] = settings.get('max_spread')
+            if key == 'same_attribute':
+                initial['column'] = settings.get('column')
+        return initial
+
     def clean(self):
         cleaned = super().clean()
         min_size = cleaned.get('min_team_size')

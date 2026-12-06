@@ -42,7 +42,7 @@ def policy_create(request):
             return redirect('policy_detail', policy_id=policy.id)
     else:
         form = PolicyForm()
-    return render(request, 'policy_form.html', {'form': form})
+    return render(request, 'policy_form.html', {'form': form, 'title': 'New policy'})
 
 
 @login_required
@@ -56,4 +56,33 @@ def policy_detail(request, policy_id):
             'version': version,
             'rules': [describe_rule(rule) for rule in version.rules],
         })
-    return render(request, 'policy_detail.html', {'policy': policy, 'versions': versions})
+    return render(request, 'policy_detail.html', {
+        'policy': policy,
+        'versions': versions,
+        'can_edit': policy.owner == request.user,
+    })
+
+
+@login_required
+def policy_edit(request, policy_id):
+    """Save the owner's changes as a new version, keeping every old version."""
+    _require_staff(request.user)
+    policy = get_object_or_404(SavedPolicy, id=policy_id, owner=request.user)
+    latest = policy.latest_version()
+    if request.method == 'POST':
+        form = PolicyForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                policy.name = form.cleaned_data['name']
+                policy.is_shared = form.cleaned_data['is_shared']
+                policy.save()
+                rules = form.rules()
+                if latest is not None and rules == latest.rules:
+                    messages.info(request, 'The rules did not change, so no new version was saved.')
+                else:
+                    version = policy.save_new_version(rules, request.user, form.cleaned_data['note'])
+                    messages.success(request, f'Saved as version {version.number}.')
+            return redirect('policy_detail', policy_id=policy.id)
+    else:
+        form = PolicyForm(initial=PolicyForm.initial_from(policy, latest.rules if latest else []))
+    return render(request, 'policy_form.html', {'form': form, 'title': f'Edit {policy.name}'})

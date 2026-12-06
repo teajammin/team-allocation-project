@@ -124,3 +124,60 @@ class PolicyDetailTests(TestCase):
     def test_other_users_shared_policy_is_shown(self):
         shared = SavedPolicy.objects.create(owner=self.other, name='Shared', is_shared=True)
         self.assertEqual(self.get(shared).status_code, 200)
+
+
+class PolicyEditTests(TestCase):
+    def setUp(self):
+        self.user = create_user()
+        self.client.force_login(self.user)
+        self.policy = SavedPolicy.objects.create(owner=self.user, name='SEG default')
+        self.policy.save_new_version(policies_to_list([
+            TeamSizePolicy(min_size=4, max_size=5),
+            AttainmentPolicy(max_spread=15, priority=2),
+        ]), self.user)
+        self.url = reverse('policy_edit', args=[self.policy.id])
+
+    def form_data(self, **changes):
+        data = {
+            'name': 'SEG default',
+            'min_team_size': 4,
+            'max_team_size': 5,
+            'use_attainment': 'on',
+            'attainment_priority': 2,
+            'max_spread': 15,
+        }
+        data.update(changes)
+        return data
+
+    def test_form_is_filled_from_latest_version(self):
+        response = self.client.get(self.url)
+        initial = response.context['form'].initial
+        self.assertTrue(initial['use_attainment'])
+        self.assertEqual(initial['max_spread'], 15)
+        self.assertEqual(initial['attainment_priority'], 2)
+
+    def test_changes_are_saved_as_a_new_version(self):
+        response = self.client.post(self.url, self.form_data(max_spread=10, note='tighter'))
+        self.assertRedirects(response, reverse('policy_detail', args=[self.policy.id]))
+        latest = self.policy.latest_version()
+        self.assertEqual(latest.number, 2)
+        self.assertEqual(latest.rules[1]['settings'], {'max_spread': 10})
+        self.assertEqual(latest.note, 'tighter')
+
+    def test_old_version_is_kept(self):
+        self.client.post(self.url, self.form_data(max_spread=10))
+        first = self.policy.versions.get(number=1)
+        self.assertEqual(first.rules[1]['settings'], {'max_spread': 15})
+
+    def test_no_new_version_when_rules_are_the_same(self):
+        self.client.post(self.url, self.form_data(name='Renamed'))
+        self.policy.refresh_from_db()
+        self.assertEqual(self.policy.name, 'Renamed')
+        self.assertEqual(self.policy.versions.count(), 1)
+
+    def test_only_the_owner_can_edit(self):
+        other = create_user('janedoe', 'Jane', 'Doe')
+        self.policy.is_shared = True
+        self.policy.save()
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
