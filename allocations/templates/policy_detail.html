@@ -32,6 +32,9 @@
   {% else %}
     <p>This policy has no saved versions yet.</p>
   {% endif %}
+  {% if versions|length > 1 %}
++    <a class="btn btn-outline-primary" href="{% url 'policy_compare' policy.id %}">Compare versions</a>
++  {% endif %}
   {% if can_edit %}
     <a class="btn btn-primary" href="{% url 'policy_edit' policy.id %}">Edit (saves a new version)</a>
   {% endif %}

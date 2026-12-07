@@ -181,3 +181,42 @@ class PolicyEditTests(TestCase):
         self.policy.save()
         self.client.force_login(other)
         self.assertEqual(self.client.get(self.url).status_code, 404)
+
+
+class PolicyCompareTests(TestCase):
+    def setUp(self):
+        self.user = create_user()
+        self.client.force_login(self.user)
+        self.policy = SavedPolicy.objects.create(owner=self.user, name='SEG default')
+        for spread in [15, 10, 5]:
+            self.policy.save_new_version(policies_to_list([
+                TeamSizePolicy(min_size=4, max_size=5),
+                AttainmentPolicy(max_spread=spread, priority=2),
+            ]), self.user)
+        self.url = reverse('policy_compare', args=[self.policy.id])
+
+    def test_defaults_to_the_two_newest_versions(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.context['old'].number, 2)
+        self.assertEqual(response.context['new'].number, 3)
+        self.assertContains(response, 'Prior attainment: max_spread 10 to 5')
+
+    def test_chosen_versions_are_compared(self):
+        response = self.client.get(self.url, {'old': 1, 'new': 3})
+        self.assertContains(response, 'Prior attainment: max_spread 15 to 5')
+
+    def test_same_version_shows_no_changes(self):
+        response = self.client.get(self.url, {'old': 2, 'new': 2})
+        self.assertEqual(response.context['changes'], [])
+        self.assertContains(response, 'No differences')
+
+    def test_unknown_version_falls_back_to_default(self):
+        response = self.client.get(self.url, {'old': 'abc', 'new': 99})
+        self.assertEqual(response.context['old'].number, 2)
+        self.assertEqual(response.context['new'].number, 3)
+
+    def test_single_version_redirects_to_detail(self):
+        single = SavedPolicy.objects.create(owner=self.user, name='Single')
+        single.save_new_version(policies_to_list([TeamSizePolicy(min_size=4, max_size=5)]), self.user)
+        response = self.client.get(reverse('policy_compare', args=[single.id]))
+        self.assertRedirects(response, reverse('policy_detail', args=[single.id]))

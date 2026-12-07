@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <h1>Compare versions of {{ policy.name }}</h1>
+
+  <form method="get" class="row g-2 align-items-end mb-4">
+    <div class="col-auto">
+      <label for="old" class="form-label">From</label>
+      <select name="old" id="old" class="form-select">
+        {% for version in versions %}
+          <option value="{{ version.number }}" {% if version == old %}selected{% endif %}>v{{ version.number }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-auto">
+      <label for="new" class="form-label">To</label>
+      <select name="new" id="new" class="form-select">
+        {% for version in versions %}
+          <option value="{{ version.number }}" {% if version == new %}selected{% endif %}>v{{ version.number }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-auto">
+      <button type="submit" class="btn btn-primary">Compare</button>
+    </div>
+  </form>
+
+  <h2 class="fs-4">Changes from v{{ old.number }} to v{{ new.number }}</h2>
+  {% if changes %}
+    <ul class="list-group mb-4">
+      {% for change in changes %}
+        <li class="list-group-item">
+          {% if change.kind == 'added' %}<span class="badge bg-success">Added</span>
+          {% elif change.kind == 'removed' %}<span class="badge bg-danger">Removed</span>
+          {% else %}<span class="badge bg-warning text-dark">Changed</span>{% endif %}
+          {{ change.message }}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No differences between these two versions.</p>
+  {% endif %}
+  <a class="btn btn-secondary" href="{% url 'policy_detail' policy.id %}">Back to policy</a>
+{% endblock %}

@@ -7,7 +7,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 
 from allocations.models import SavedPolicy
-from allocations.policies.compare import describe_rule
+from allocations.policies.compare import compare_rule_sets, describe_rule
 from allocations.policy_forms import PolicyForm
 
 
@@ -86,3 +86,31 @@ def policy_edit(request, policy_id):
     else:
         form = PolicyForm(initial=PolicyForm.initial_from(policy, latest.rules if latest else []))
     return render(request, 'policy_form.html', {'form': form, 'title': f'Edit {policy.name}'})
+
+
+@login_required
+def policy_compare(request, policy_id):
+    """Show what changed between two versions of the same policy."""
+    _require_staff(request.user)
+    policy = get_object_or_404(SavedPolicy.visible_to(request.user), id=policy_id)
+    versions = list(policy.versions.order_by('number'))
+    if len(versions) < 2:
+        messages.info(request, 'This policy needs at least two versions to compare.')
+        return redirect('policy_detail', policy_id=policy.id)
+    by_number = {version.number: version for version in versions}
+    old = by_number.get(_as_number(request.GET.get('old')), versions[-2])
+    new = by_number.get(_as_number(request.GET.get('new')), versions[-1])
+    return render(request, 'policy_compare.html', {
+        'policy': policy,
+        'versions': versions,
+        'old': old,
+        'new': new,
+        'changes': compare_rule_sets(old.rules, new.rules),
+    })
+
+
+def _as_number(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
