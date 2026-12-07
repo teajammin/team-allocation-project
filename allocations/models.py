@@ -131,8 +131,15 @@ class Student(models.Model):
         return f'{self.first_name} {self.last_name} ({self.email})'
 
 
+FORM_POLICY_LABEL = 'Options chosen on the allocation form'
+
+
 class AllocationRun(models.Model):
-    """A saved outcome and snapshot of one allocation attempt."""
+    """A saved outcome of one allocation attempt, with copies of the cohort and rules it used.
+
+    The copies keep the run explainable after the cohort, or a saved policy, changes or is deleted.
+    policy_version only links to where the rules came from; the run never reads its rules from it.
+    """
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='allocation_runs')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -140,12 +147,22 @@ class AllocationRun(models.Model):
     message = models.CharField(max_length=300)
     min_team_size = models.PositiveSmallIntegerField()
     max_team_size = models.PositiveSmallIntegerField()
-    policies = models.JSONField(default=dict)
+    policies = models.JSONField(default=list)
     teams = models.JSONField(default=list)
     violations = models.JSONField(default=list)
+    cohort = models.JSONField(default=list)
+    policy_label = models.CharField(max_length=220, default=FORM_POLICY_LABEL)
+    policy_version = models.ForeignKey(
+        PolicyVersion, on_delete=models.SET_NULL, null=True, blank=True, related_name='allocation_runs',
+    )
 
     class Meta:
         ordering = ['-created_at', '-id']
+
+    @property
+    def saved_policy_deleted(self):
+        """True if the run used a saved policy that has since been deleted."""
+        return self.policy_version_id is None and self.policy_label != FORM_POLICY_LABEL
 
 
 class RegistrationInvitation(models.Model):

@@ -49,7 +49,7 @@
     {% if runs %}
       <ul>
         {% for run in runs %}
-          <li><a href="{% url 'allocation_run_detail' project.id run.id %}">{{ run.created_at }} - {{ run.status }}</a></li>
+          <li><a href="{% url 'allocation_run_detail' project.id run.id %}">{{ run.created_at }} - {{ run.status }}</a>: {{ run.policy_label }}, {{ run.cohort|length }} students, {{ run.violations|length }} unmet conditions</li>
         {% endfor %}
       </ul>
     {% else %}

@@ -15,6 +15,7 @@ from allocations.csv_export import spreadsheet_cell
 from allocations.forms import AllocationForm, CohortUploadForm, ProjectForm
 from allocations.models import Project, SavedPolicy, Student
 from allocations.policies.attainment import AttainmentPolicy
+from allocations.policies.compare import describe_rule
 from allocations.policies.gender import GenderPolicy
 from allocations.policies.team_size import TeamSizePolicy
 
@@ -48,20 +49,26 @@ def _saved_policies(user):
 
 
 def _chosen_policies(options):
-    """Use the latest version of the picked saved policy, or the form's own options if none was picked."""
-    saved_policy = options.pop('saved_policy', None)
+    """Return the policies to run and the saved version they came from, or None if the form's options were used."""
+    saved_policy = options.get('saved_policy')
     if saved_policy is None:
-        return _build_policies(options), options
+        return _build_policies(options), None
     version = saved_policy.latest_version()
-    policies = version.build_policies()
-    team_size = next(policy for policy in policies if isinstance(policy, TeamSizePolicy))
-    return policies, {
-        'min_team_size': team_size.min_size,
-        'max_team_size': team_size.max_size,
-        'saved_policy': saved_policy.name,
-        'version': version.number,
-        'rules': version.rules,
-    }
+    return version.build_policies(), version
+
+
+def _cohort_rows(allocation_run):
+    """The run's saved cohort, with gender and ethnicity codes shown as their labels."""
+    genders = dict(Student._meta.get_field('gender').choices)
+    ethnicities = dict(Student._meta.get_field('ethnicity').choices)
+    return [
+        {
+            **student,
+            'gender': genders.get(student['gender'], 'Not provided'),
+            'ethnicity': ethnicities.get(student['ethnicity'], 'Not provided'),
+        }
+        for student in allocation_run.cohort
+    ]
 
 
 @login_required
@@ -122,7 +129,9 @@ def cohort_upload(request, project_id):
             'project': project,
             'students': list(project.students.all()),
             'upload_form': form,
-            'allocation_form': AllocationForm(students=project.students.all()),
+            'allocation_form': AllocationForm(
+                students=project.students.all(), saved_policies=_saved_policies(request.user),
+            ),
             'runs': project.allocation_runs.all(),
         })
 
@@ -156,19 +165,21 @@ def allocation_create(request, project_id):
             'runs': project.allocation_runs.all(),
         })
 
-    policies, policy_settings = _chosen_policies(dict(form.cleaned_data))
-    allocation_run = run_allocation(project, policies, policy_settings)
+    policies, policy_version = _chosen_policies(form.cleaned_data)
+    allocation_run = run_allocation(project, policies, policy_version)
     return redirect('allocation_run_detail', project_id=project.id, run_id=allocation_run.id)
 
 
 @login_required
 def allocation_run_detail(request, project_id, run_id):
-    """Inspect one saved allocation and its unmet policy findings."""
+    """Inspect one saved allocation, the rules and cohort it used, and its unmet policy findings."""
     project = _get_project(request.user, project_id)
     allocation_run = get_object_or_404(project.allocation_runs, id=run_id)
     return render(request, 'allocation_run_detail.html', {
         'project': project,
         'allocation_run': allocation_run,
+        'rules': [describe_rule(rule) for rule in allocation_run.policies],
+        'cohort': _cohort_rows(allocation_run),
     })
 
 
