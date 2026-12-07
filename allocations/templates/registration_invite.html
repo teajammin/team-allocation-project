@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>Student registration access: {{ project.name }}</h1>
+<p>An administrator must first create a student account in Users and select "Is student".
+Grant access using that account's username. This authorizes the student to update the cohort record
+matching their current account email. Check the account's identity before granting access.</p>
+<form method="post">{% csrf_token %}{% include 'partials/form.html' %}
+<button class="btn btn-primary" type="submit">Grant registration access</button></form>
+<h2>Authorized students</h2>
+<ul>{% for invitation in invitations %}
+<li>{{ invitation.user.username }} - {{ invitation.email }} -
+{% if invitation.submitted_at %}Submitted{% else %}Not submitted{% endif %}
+<form method="post" action="{% url 'registration_revoke' project.id invitation.id %}">{% csrf_token %}
+<button type="submit" class="btn btn-outline-danger">Revoke access</button></form></li>
+{% empty %}<li>No access granted yet.</li>{% endfor %}</ul>
+<a href="{% url 'project_detail' project.id %}">Back to project</a>
+{% endblock %}

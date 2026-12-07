@@ -8,10 +8,12 @@ class Violation:
     message: str
     is_hard: bool
     severity: float = 1
+    is_unavoidable: bool = False
 
 
 class Policy:
     name = "Policy"
+    type_name = None
 
     def __init__(self, is_hard=False, priority=None):
         self.is_hard = is_hard
@@ -19,6 +21,17 @@ class Policy:
 
     def evaluate(self, teams):
         raise NotImplementedError
+
+    def settings(self):
+        return {}
+
+    def to_dict(self):
+        return {
+            "type": self.type_name,
+            "is_hard": self.is_hard,
+            "priority": self.priority,
+            "settings": self.settings(),
+        }
 
 
 def hard_violations_found(teams, policies):

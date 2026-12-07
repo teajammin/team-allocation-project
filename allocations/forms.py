@@ -70,7 +70,7 @@ class UserCreateForm(BootstrapFormMixin, UserCreationForm):
 
     class Meta:
         model = User
-        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser']
+        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'is_student']
 
     def validate_passwords(self, password1_field_name='password', password2_field_name='password_confirmation'):
         super().validate_passwords(password1_field_name, password2_field_name)
@@ -87,7 +87,7 @@ class UserUpdateForm(BootstrapFormMixin, forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser']
+        fields = ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'is_student']
 
 
 class CohortImportMixin:
@@ -179,17 +179,23 @@ class CohortUploadForm(CohortImportMixin, BootstrapFormMixin, forms.Form):
 
 
 class AllocationForm(BootstrapFormMixin, forms.Form):
-    """Configure team size and optional post-allocation policy checks."""
+    """Configure team size and optional allocation optimization policies."""
 
+    saved_policy = forms.ModelChoiceField(
+        queryset=None,
+        required=False,
+        empty_label='None, use the options below',
+        label='Use a saved policy',
+    )
     min_team_size = forms.IntegerField(min_value=1, max_value=100, initial=4)
     max_team_size = forms.IntegerField(min_value=1, max_value=100, initial=5)
     check_gender = forms.BooleanField(
         required=False,
-        label='Report gender representation findings',
+        label='Optimize gender representation',
     )
     check_attainment = forms.BooleanField(
         required=False,
-        label='Report prior attainment findings',
+        label='Optimize prior attainment balance',
     )
     max_spread = forms.IntegerField(
         required=False,
@@ -199,9 +205,13 @@ class AllocationForm(BootstrapFormMixin, forms.Form):
         label='Maximum within-team c-score spread',
     )
 
-    def __init__(self, *args, students=None, **kwargs):
+    def __init__(self, *args, students=None, saved_policies=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.students = students
+        if saved_policies is None:
+            del self.fields['saved_policy']
+        else:
+            self.fields['saved_policy'].queryset = saved_policies
 
     def clean(self):
         cleaned_data = super().clean()

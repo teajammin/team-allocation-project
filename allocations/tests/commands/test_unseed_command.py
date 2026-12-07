@@ -18,7 +18,7 @@ class UnseedCommandTestCase(TestCase):
         call_command('seed', stdout=StringIO())
         output = self.unseed()
         self.assertEqual(User.objects.count(), 0)
-        self.assertIn('Deleted 102 users.', output)
+        self.assertIn('Deleted 103 users.', output)
 
     def test_unseed_on_empty_database(self):
         output = self.unseed()

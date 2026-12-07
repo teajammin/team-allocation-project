@@ -38,3 +38,24 @@ class SameAttributePolicyTests(SimpleTestCase):
             students=[SimpleNamespace(extra=None)],
         )
         self.assertEqual(self.policy.evaluate([team]), [])
+
+    def test_self_reported_codes_and_csv_labels_are_equivalent(self):
+        for column, label in [('schedule', 'Yes'), ('ambition', 'Exceed workload')]:
+            team = SimpleNamespace(name='Team 1', students=[
+                SimpleNamespace(extra={column: value})
+                for value in ['1', f'1: {label}', ' 1 : ' + label, '0', '0: Not disclosed', '', None]
+            ])
+            policy = SameAttributePolicy(column)
+            self.assertEqual(policy.evaluate([team]), [])
+            team.students.append(SimpleNamespace(extra={column: '2'}))
+            self.assertEqual(len(policy.evaluate([team])), 1)
+
+    def test_arbitrary_columns_are_not_interpreted_as_category_codes(self):
+        self.assertEqual(len(self.check('1: Computing', '1: Maths')), 1)
+        self.assertEqual(len(self.check('0', 'CS')), 1)
+
+    def test_unknown_self_reported_values_are_not_silently_ignored(self):
+        team = SimpleNamespace(name='Team 1', students=[
+            SimpleNamespace(extra={'schedule': value}) for value in ['1', '9: Unknown']
+        ])
+        self.assertEqual(len(SameAttributePolicy('schedule').evaluate([team])), 1)

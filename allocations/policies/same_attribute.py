@@ -1,19 +1,24 @@
 from .base import Policy, Violation
+from allocations.student_attributes import attribute_value
 
 
 class SameAttributePolicy(Policy):
     name = "Same attribute"
+    type_name = "same_attribute"
 
     def __init__(self, column, **kwargs):
         super().__init__(**kwargs)
         self.column = column
+
+    def settings(self):
+        return {"column": self.column}
 
     def evaluate(self, teams):
         violations = []
         for team in teams:
             values = set()
             for student in team.students:
-                value = (student.extra or {}).get(self.column)
+                value = attribute_value(self.column, (student.extra or {}).get(self.column))
                 if value not in (None, ""):
                     values.add(value)
             if len(values) > 1:

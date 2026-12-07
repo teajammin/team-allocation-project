@@ -4,9 +4,11 @@
   <h1>{{ project.name }}</h1>
   <p>{{ students|length }} students in the current cohort.</p>
 
+  <p><a href="{% url 'registration_invite' project.id %}">Manage student registration access</a></p>
+
   <section class="mb-5">
     <h2>Generate allocation</h2>
-    <p>The allocator uses team-size limits and orders students by c-score. Optional policy checks below report findings after teams are formed; they do not influence the allocator.</p>
+    <p>The allocator enforces team-size limits and searches for better teams using the selected policies. Gender representation is prioritized above attainment. Unmet conditions are shown with the saved result.</p>
     <form method="post" action="{% url 'allocation_create' project.id %}">
       {% csrf_token %}
       {% include 'partials/form.html' with form=allocation_form %}
@@ -47,7 +49,7 @@
     {% if runs %}
       <ul>
         {% for run in runs %}
-          <li><a href="{% url 'allocation_run_detail' project.id run.id %}">{{ run.created_at }} - {{ run.status }}</a></li>
+          <li><a href="{% url 'allocation_run_detail' project.id run.id %}">{{ run.created_at }} - {{ run.status }}</a>: {{ run.policy_label }}, {{ run.cohort|length }} students, {{ run.violations|length }} unmet conditions</li>
         {% endfor %}
       </ul>
     {% else %}

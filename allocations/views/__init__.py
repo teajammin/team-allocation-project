@@ -24,3 +24,12 @@ from .user_management_views import (
     user_list,
     user_update,
 )
+
+from .policy_views import policy_compare, policy_create, policy_detail, policy_edit, policy_list
+
+from .registration_views import (
+    registration_invite,
+    registration_project_create,
+    registration_revoke,
+    student_registration,
+)

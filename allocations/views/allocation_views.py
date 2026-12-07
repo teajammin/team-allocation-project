@@ -4,21 +4,25 @@ import csv
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
-from allocations.allocator.engine import allocate
+from allocations.allocation_service import run_allocation
 from allocations.allocator.result import Status
+from allocations.csv_export import spreadsheet_cell
 from allocations.forms import AllocationForm, CohortUploadForm, ProjectForm
-from allocations.models import AllocationRun, Project, Student
+from allocations.models import Project, SavedPolicy, Student
 from allocations.policies.attainment import AttainmentPolicy
-from allocations.policies.base import get_violations
+from allocations.policies.compare import describe_rule
 from allocations.policies.gender import GenderPolicy
 from allocations.policies.team_size import TeamSizePolicy
 
 
 def _accessible_projects(user):
+    if user.is_student:
+        return Project.objects.none()
     projects = Project.objects.all()
     if not user.is_superuser:
         projects = projects.filter(owner=user)
@@ -27,6 +31,44 @@ def _accessible_projects(user):
 
 def _get_project(user, project_id):
     return get_object_or_404(_accessible_projects(user), id=project_id)
+
+
+def _build_policies(options):
+    """Turn the allocation form's options into policies, with gender ranked above attainment."""
+    policies = [TeamSizePolicy(min_size=options['min_team_size'], max_size=options['max_team_size'])]
+    if options['check_gender']:
+        policies.append(GenderPolicy(priority=1))
+    if options['check_attainment']:
+        policies.append(AttainmentPolicy(max_spread=options['max_spread'], priority=2))
+    return policies
+
+
+def _saved_policies(user):
+    """Saved policies the user can run with, skipping any that have no versions yet."""
+    return SavedPolicy.visible_to(user).filter(versions__isnull=False).distinct()
+
+
+def _chosen_policies(options):
+    """Return the policies to run and the saved version they came from, or None if the form's options were used."""
+    saved_policy = options.get('saved_policy')
+    if saved_policy is None:
+        return _build_policies(options), None
+    version = saved_policy.latest_version()
+    return version.build_policies(), version
+
+
+def _cohort_rows(allocation_run):
+    """The run's saved cohort, with gender and ethnicity codes shown as their labels."""
+    genders = dict(Student._meta.get_field('gender').choices)
+    ethnicities = dict(Student._meta.get_field('ethnicity').choices)
+    return [
+        {
+            **student,
+            'gender': genders.get(student['gender'], 'Not provided'),
+            'ethnicity': ethnicities.get(student['ethnicity'], 'Not provided'),
+        }
+        for student in allocation_run.cohort
+    ]
 
 
 @login_required
@@ -52,6 +94,8 @@ def _add_unmatched_marks_warning(request, unmatched_marks):
 @login_required
 def project_create(request):
     """Create a project and import its initial cohort."""
+    if request.user.is_student:
+        raise PermissionDenied
     if request.method == 'POST':
         form = ProjectForm(request.POST, request.FILES)
         if form.is_valid():
@@ -81,7 +125,7 @@ def project_detail(request, project_id):
         'project': project,
         'students': students,
         'upload_form': CohortUploadForm(),
-        'allocation_form': AllocationForm(students=students),
+        'allocation_form': AllocationForm(students=students, saved_policies=_saved_policies(request.user)),
         'runs': project.allocation_runs.all(),
     })
 
@@ -99,11 +143,15 @@ def cohort_upload(request, project_id):
             'project': project,
             'students': list(project.students.all()),
             'upload_form': form,
-            'allocation_form': AllocationForm(students=project.students.all()),
+            'allocation_form': AllocationForm(
+                students=project.students.all(), saved_policies=_saved_policies(request.user),
+            ),
             'runs': project.allocation_runs.all(),
         })
 
     with transaction.atomic():
+        # Serialize replacement with student submissions and invitation revocation.
+        Project.objects.select_for_update().get(pk=project.pk)
         project.students.all().delete()
         Student.objects.bulk_create([
             Student(project=project, **student_data)
@@ -116,13 +164,13 @@ def cohort_upload(request, project_id):
 
 @login_required
 def allocation_create(request, project_id):
-    """Run the unchanged allocator and save the result and policy checks."""
+    """Allocate the project's cohort with the chosen policies and show the saved run."""
     project = _get_project(request.user, project_id)
     students = list(project.students.all())
     if request.method != 'POST':
         return redirect('project_detail', project_id=project.id)
 
-    form = AllocationForm(request.POST, students=students)
+    form = AllocationForm(request.POST, students=students, saved_policies=_saved_policies(request.user))
     if not form.is_valid():
         return render(request, 'project_detail.html', {
             'project': project,
@@ -132,69 +180,21 @@ def allocation_create(request, project_id):
             'runs': project.allocation_runs.all(),
         })
 
-    options = {
-        'check_gender': form.cleaned_data['check_gender'],
-        'check_attainment': form.cleaned_data['check_attainment'],
-        'max_spread': form.cleaned_data['max_spread'],
-    }
-    policies = [TeamSizePolicy(
-        min_size=form.cleaned_data['min_team_size'],
-        max_size=form.cleaned_data['max_team_size'],
-    )]
-    evaluation_policies = []
-    if options['check_gender']:
-        evaluation_policies.append(GenderPolicy())
-    if options['check_attainment']:
-        evaluation_policies.append(AttainmentPolicy(max_spread=options['max_spread']))
-
-    result = allocate(students, policies)
-    teams = []
-    violations = []
-    if result.status == Status.SUCCESS:
-        teams = [
-            {
-                'name': team.name,
-                'students': [
-                    {
-                        'first_name': student.first_name,
-                        'last_name': student.last_name,
-                        'email': student.email,
-                    }
-                    for student in team.students
-                ],
-            }
-            for team in result.teams
-        ]
-        violations = [
-            {
-                'policy_name': violation.policy_name,
-                'team_name': violation.team_name,
-                'message': violation.message,
-            }
-            for violation in get_violations(result.teams, evaluation_policies)
-        ]
-
-    allocation_run = AllocationRun.objects.create(
-        project=project,
-        status=result.status.value,
-        message=result.message,
-        min_team_size=policies[0].min_size,
-        max_team_size=policies[0].max_size,
-        policies=options,
-        teams=teams,
-        violations=violations,
-    )
+    policies, policy_version = _chosen_policies(form.cleaned_data)
+    allocation_run = run_allocation(project, policies, policy_version)
     return redirect('allocation_run_detail', project_id=project.id, run_id=allocation_run.id)
 
 
 @login_required
 def allocation_run_detail(request, project_id, run_id):
-    """Inspect one saved allocation and its post-allocation policy findings."""
+    """Inspect one saved allocation, the rules and cohort it used, and its unmet policy findings."""
     project = _get_project(request.user, project_id)
     allocation_run = get_object_or_404(project.allocation_runs, id=run_id)
     return render(request, 'allocation_run_detail.html', {
         'project': project,
         'allocation_run': allocation_run,
+        'rules': [describe_rule(rule) for rule in allocation_run.policies],
+        'cohort': _cohort_rows(allocation_run),
     })
 
 
@@ -220,9 +220,9 @@ def allocation_export(request, project_id, run_id):
     for team in allocation_run.teams:
         for student in team['students']:
             writer.writerow([
-                student['first_name'],
-                student['last_name'],
-                student['email'],
-                team['name'],
+                spreadsheet_cell(student['first_name']),
+                spreadsheet_cell(student['last_name']),
+                spreadsheet_cell(student['email']),
+                spreadsheet_cell(team['name']),
             ])
     return response
