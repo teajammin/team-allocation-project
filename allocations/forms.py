@@ -111,6 +111,12 @@ class CohortUploadForm(BootstrapFormMixin, forms.Form):
 class AllocationForm(BootstrapFormMixin, forms.Form):
     """Configure team size and optional allocation optimization policies."""
 
+    saved_policy = forms.ModelChoiceField(
+        queryset=None,
+        required=False,
+        empty_label='None, use the options below',
+        label='Use a saved policy',
+    )
     min_team_size = forms.IntegerField(min_value=1, max_value=100, initial=4)
     max_team_size = forms.IntegerField(min_value=1, max_value=100, initial=5)
     check_gender = forms.BooleanField(
@@ -129,9 +135,13 @@ class AllocationForm(BootstrapFormMixin, forms.Form):
         label='Maximum within-team c-score spread',
     )
 
-    def __init__(self, *args, students=None, **kwargs):
+    def __init__(self, *args, students=None, saved_policies=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.students = students
+        if saved_policies is None:
+            del self.fields['saved_policy']
+        else:
+            self.fields['saved_policy'].queryset = saved_policies
 
     def clean(self):
         cleaned_data = super().clean()

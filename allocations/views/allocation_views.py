@@ -13,7 +13,7 @@ from allocations.allocation_service import run_allocation
 from allocations.allocator.result import Status
 from allocations.csv_export import spreadsheet_cell
 from allocations.forms import AllocationForm, CohortUploadForm, ProjectForm
-from allocations.models import Project, Student
+from allocations.models import Project, SavedPolicy, Student
 from allocations.policies.attainment import AttainmentPolicy
 from allocations.policies.gender import GenderPolicy
 from allocations.policies.team_size import TeamSizePolicy
@@ -40,6 +40,28 @@ def _build_policies(options):
     if options['check_attainment']:
         policies.append(AttainmentPolicy(max_spread=options['max_spread'], priority=2))
     return policies
+
+
+def _saved_policies(user):
+    """Saved policies the user can run with, skipping any that have no versions yet."""
+    return SavedPolicy.visible_to(user).filter(versions__isnull=False).distinct()
+
+
+def _chosen_policies(options):
+    """Use the latest version of the picked saved policy, or the form's own options if none was picked."""
+    saved_policy = options.pop('saved_policy', None)
+    if saved_policy is None:
+        return _build_policies(options), options
+    version = saved_policy.latest_version()
+    policies = version.build_policies()
+    team_size = next(policy for policy in policies if isinstance(policy, TeamSizePolicy))
+    return policies, {
+        'min_team_size': team_size.min_size,
+        'max_team_size': team_size.max_size,
+        'saved_policy': saved_policy.name,
+        'version': version.number,
+        'rules': version.rules,
+    }
 
 
 @login_required
@@ -82,7 +104,7 @@ def project_detail(request, project_id):
         'project': project,
         'students': students,
         'upload_form': CohortUploadForm(),
-        'allocation_form': AllocationForm(students=students),
+        'allocation_form': AllocationForm(students=students, saved_policies=_saved_policies(request.user)),
         'runs': project.allocation_runs.all(),
     })
 
@@ -124,7 +146,7 @@ def allocation_create(request, project_id):
     if request.method != 'POST':
         return redirect('project_detail', project_id=project.id)
 
-    form = AllocationForm(request.POST, students=students)
+    form = AllocationForm(request.POST, students=students, saved_policies=_saved_policies(request.user))
     if not form.is_valid():
         return render(request, 'project_detail.html', {
             'project': project,
@@ -134,7 +156,8 @@ def allocation_create(request, project_id):
             'runs': project.allocation_runs.all(),
         })
 
-    allocation_run = run_allocation(project, _build_policies(form.cleaned_data), dict(form.cleaned_data))
+    policies, policy_settings = _chosen_policies(dict(form.cleaned_data))
+    allocation_run = run_allocation(project, policies, policy_settings)
     return redirect('allocation_run_detail', project_id=project.id, run_id=allocation_run.id)
 
 
