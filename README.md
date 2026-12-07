@@ -105,6 +105,40 @@ is not worth testing, such as the virtual environment, migrations, settings
 and the tests themselves.
 
 
+### Property-based tests
+
+Most allocation tests check rules that must hold for any input and not just one answer. 
+They instead use [Hypothesis](https://hypothesis.readthedocs.io/) which generates 
+multiple random cohorts and comes back with the smallest one that breaks a rule.
+They can be found in `allocations/tests/property/`:
+
+- `team_sizes`: sizes add up to the cohort and stay within the limits and no sizes are 
+returned only when no number of teams could work.
+- `allocate()`: every student is placed exactly once, no team size is broken and a run is not 
+feasible only when no valid split exists.
+- Policies: no policy crashes on missing values. The same input will always give the same
+result and the order of students does not matter
+
+Run only these with `python manage.py test allocations.tests.property`.
+
+
+### Sample data
+
+`sample_data/` holds the CSV files used by the tests which you can also upload
+by hand:
+
+- `sample_registrations_file.csv` and `sample_marks_file.csv`: the 300 students course files. 
+Every email appears in both files
+- `registrations_small.csv` and `marks_small.csv`: 12 rows each built from real rows with
+every mismatch case (10 students in both files, 2 registered without marks, 2 with marks 
+but not registered, 1 email that is different only in case).
+- `sample_allocation_data.csv`: example allocation export
+
+Tests build uploads with the helpers in `allocations/tests/cohort_helpers.py`
+(`csv_upload`, `reg_upload` and `marks_upload`). 
+`test_sample_files.py` checks the facts about real files like 300 rows and every email matching.
+
+
 ## Student self-registration
 
 An administrator creates an account in **Users → Create user** and selects
