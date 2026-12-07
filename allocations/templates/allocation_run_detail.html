@@ -6,7 +6,7 @@
   <p>{{ allocation_run.message }}</p>
   <p>Team size limits: {{ allocation_run.min_team_size }}-{{ allocation_run.max_team_size }}</p>
 
-    <section class="mb-4">
+  <section class="mb-4">
     <h2>Policy used</h2>
     <p>{{ allocation_run.policy_label }}{% if allocation_run.saved_policy_deleted %} (this saved policy has since been deleted){% endif %}</p>
     <ul class="list-group">
