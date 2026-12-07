@@ -41,15 +41,16 @@ class AllocateWithSavedPolicyTests(TestCase):
         run = AllocationRun.objects.get()
         self.assertEqual(run.min_team_size, 4)
         self.assertEqual(run.max_team_size, 4)
-        self.assertEqual(run.policies['saved_policy'], 'SEG default')
-        self.assertEqual(run.policies['version'], 2)
+        self.assertEqual(run.policy_version, self.policy.latest_version())
+        self.assertEqual(run.policies, self.policy.latest_version().rules)
         self.assertEqual(len(run.teams), 2)
 
     def test_form_options_are_used_when_no_policy_is_picked(self):
         self.client.post(self.url, self.form_data())
         run = AllocationRun.objects.get()
         self.assertEqual(run.max_team_size, 2)
-        self.assertNotIn('saved_policy', run.policies)
+        self.assertIsNone(run.policy_version)
+        self.assertEqual(run.policies[0]['settings'], {'min_size': 2, 'max_size': 2})
 
     def test_other_users_private_policy_cannot_be_used(self):
         private = SavedPolicy.objects.create(owner=create_user('janedoe', 'Jane', 'Doe'), name='Private')
