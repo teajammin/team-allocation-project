@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import sys
 from pathlib import Path
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,10 +22,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-3=u-+)10g)+p&9r-4(bke(-@q2*=y%$gyumq6((nx3nc2-%hww'
+SECRET_KEY = os.environ.get(
+    'SECRET_KEY',
+    'django-insecure-3=u-+)10g)+p&9r-4(bke(-@q2*=y%$gyumq6((nx3nc2-%hww',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
 ALLOWED_HOSTS = ['seals.pythonanywhere.com', 'localhost', '127.0.0.1']
 
@@ -154,3 +158,9 @@ if 'test' in sys.argv:
 
 # Seconds the allocator may search; the whole request must finish within 30 s on PythonAnywhere.
 ALLOCATION_TIME_LIMIT = 20
+
+# Only on the live site (DEBUG off): send the session and CSRF cookies over HTTPS only.
+# Not on local runserver, which is plain http.
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
