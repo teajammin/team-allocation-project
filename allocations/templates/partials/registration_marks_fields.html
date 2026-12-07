@@ -38,27 +38,3 @@
     <div class="text-danger">{{ error }}</div>
   {% endfor %}
 </div>
-
-{% if import_form.missing_marks %}
-  <div class="alert alert-danger" role="alert">
-    <h3 class="h5">Registered students missing from the marks file</h3>
-    <p>Correct the marks file and upload both files again. The cohort was not imported.</p>
-    <ul class="mb-0">
-      {% for student in import_form.missing_marks %}
-        <li>{{ student.first_name }} {{ student.last_name }} — {{ student.email }}</li>
-      {% endfor %}
-    </ul>
-  </div>
-{% endif %}
-
-{% if import_form.unmatched_marks %}
-  <div class="alert alert-warning" role="status">
-    <h3 class="h5">Marks not matched to registrations</h3>
-    <p>These students are not registered and will not be imported or allocated.</p>
-    <ul class="mb-0">
-      {% for student in import_form.unmatched_marks %}
-        <li>{{ student.name }} — {{ student.email }}</li>
-      {% endfor %}
-    </ul>
-  </div>
-{% endif %}

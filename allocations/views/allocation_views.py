@@ -78,7 +78,22 @@ def project_list(request):
     return render(request, 'project_list.html', {'projects': projects})
 
 
+def _add_missing_marks_warning(request, missing_marks):
+    """Warn that some registered students were imported without a c-score."""
+    if not missing_marks:
+        return
+    students = ', '.join(
+        f'{entry["first_name"]} {entry["last_name"]} ({entry["email"]})' for entry in missing_marks
+    )
+    messages.warning(
+        request,
+        f'{len(missing_marks)} registered student(s) had no row in the marks file and were imported '
+        f'without a c-score, so the attainment rule cannot be used until they have one: {students}.',
+    )
+
+
 def _add_unmatched_marks_warning(request, unmatched_marks):
+    """Warn that some marks rows matched no registered student and were not imported."""
     if not unmatched_marks:
         return
     excluded = ', '.join(
@@ -109,6 +124,7 @@ def project_create(request):
                     for student_data in form.cleaned_data['students']
                 ])
             messages.success(request, 'Project created and cohort imported.')
+            _add_missing_marks_warning(request, form.cleaned_data.get('missing_marks'))
             _add_unmatched_marks_warning(request, form.cleaned_data.get('unmatched_marks'))
             return redirect('project_detail', project_id=project.id)
     else:
@@ -158,6 +174,7 @@ def cohort_upload(request, project_id):
             for student_data in form.cleaned_data['students']
         ])
     messages.success(request, 'The project cohort has been replaced.')
+    _add_missing_marks_warning(request, form.cleaned_data.get('missing_marks'))
     _add_unmatched_marks_warning(request, form.cleaned_data.get('unmatched_marks'))
     return redirect('project_detail', project_id=project.id)
 

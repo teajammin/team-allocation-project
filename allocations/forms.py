@@ -93,11 +93,6 @@ class UserUpdateForm(BootstrapFormMixin, forms.ModelForm):
 class CohortImportMixin:
     """Validate two-file (registrations + marks) or single-file cohort CSV uploads."""
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.missing_marks = []
-        self.unmatched_marks = []
-
     def _clean_cohort_uploads(self, cleaned_data):
         registrations_file = cleaned_data.get('registrations_file')
         marks_file = cleaned_data.get('marks_file')
@@ -140,17 +135,9 @@ class CohortImportMixin:
             return cleaned_data
 
         result = merge_registrations_and_marks(registrations, marks)
-        self.missing_marks = result.missing_marks
-        self.unmatched_marks = result.unmatched_marks
-        if result.missing_marks:
-            self.add_error(
-                None,
-                'One or more registered students are missing from the marks file. '
-                'Add their c-scores to the marks file and upload both files again.',
-            )
-            return cleaned_data
 
         cleaned_data['students'] = result.students
+        cleaned_data['missing_marks'] = result.missing_marks
         cleaned_data['unmatched_marks'] = result.unmatched_marks
         return cleaned_data
 

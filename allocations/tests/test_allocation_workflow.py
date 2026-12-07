@@ -86,7 +86,7 @@ class AllocationWorkflowTests(TestCase):
         last_student = project.students.get(email='student7@example.org')
         self.assertEqual(last_student.c_score, 70)
 
-    def test_project_creation_rejects_registered_students_missing_from_marks(self):
+    def test_project_creation_keeps_registered_students_missing_from_marks_and_warns(self):
         response = self.client.post(reverse('project_create'), {
             'name': 'Missing marks project',
             'registrations_file': self.upload(registrations_csv(4), 'registrations.csv'),
@@ -98,14 +98,16 @@ class AllocationWorkflowTests(TestCase):
                 ),
                 'marks.csv',
             ),
-        })
+        }, follow=True)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(Project.objects.filter(name='Missing marks project').exists())
-        self.assertContains(response, 'Registered students missing from the marks file')
-        self.assertContains(response, 'Student2 Example — student2@example.org')
-        self.assertContains(response, 'Marks not matched to registrations')
-        self.assertContains(response, 'Extra Student — extra@example.org')
+        project = Project.objects.get(name='Missing marks project')
+        self.assertEqual(project.students.count(), 4)
+        self.assertIsNone(project.students.get(email='student2@example.org').c_score)
+        self.assertEqual(project.students.get(email='student3@example.org').c_score, 30)
+        self.assertFalse(project.students.filter(email='extra@example.org').exists())
+        self.assertContains(response, '1 registered student(s) had no row in the marks file')
+        self.assertContains(response, 'Student2 Example (student2@example.org)')
+        self.assertContains(response, 'Extra Student (extra@example.org)')
 
     def test_project_creation_ignores_unmatched_marks_and_warns_user(self):
         response = self.client.post(reverse('project_create'), {
@@ -186,24 +188,28 @@ class AllocationWorkflowTests(TestCase):
             ],
         )
 
-    def test_cohort_replacement_is_atomic_when_marks_are_missing(self):
-        Student.objects.create(
-            project=self.project,
-            first_name='Existing',
-            last_name='Student',
-            email='existing@example.org',
-        )
+    def test_cohort_replacement_keeps_students_missing_from_marks_without_a_score(self):
         response = self.client.post(reverse('cohort_upload', args=[self.project.id]), {
             'registrations_file': self.upload(registrations_csv(2), 'registrations.csv'),
             'marks_file': self.upload(marks_csv(2, skip_emails=['student1@example.org']), 'marks.csv'),
+        }, follow=True)
+
+        self.assertRedirects(response, reverse('project_detail', args=[self.project.id]))
+        scores = dict(self.project.students.values_list('email', 'c_score'))
+        self.assertEqual(scores, {'student0@example.org': 0, 'student1@example.org': None})
+        self.assertContains(response, 'Student1 Example (student1@example.org)')
+
+    def test_attainment_rule_is_blocked_until_missing_marks_are_added(self):
+        self.client.post(reverse('cohort_upload', args=[self.project.id]), {
+            'registrations_file': self.upload(registrations_csv(4), 'registrations.csv'),
+            'marks_file': self.upload(marks_csv(4, skip_emails=['student3@example.org']), 'marks.csv'),
+        })
+        response = self.client.post(reverse('allocation_create', args=[self.project.id]), {
+            'min_team_size': 2, 'max_team_size': 2, 'check_attainment': 'on', 'max_spread': 15,
         })
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Registered students missing from the marks file')
-        self.assertEqual(
-            list(self.project.students.values_list('email', flat=True)),
-            ['existing@example.org'],
-        )
+        self.assertFalse(self.project.allocation_runs.exists())
 
     def test_export_escapes_formula_cells_without_changing_saved_snapshot(self):
         cells = [

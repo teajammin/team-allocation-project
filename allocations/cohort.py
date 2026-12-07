@@ -73,7 +73,10 @@ def parse_marks_csv(upload):
 
 
 def merge_registrations_and_marks(registrations, marks):
-    """Match registered students to department marks using email addresses."""
+    """Match registered students to department marks using email addresses.
+
+    Every registered student is kept; those with no marks row get no c-score and are listed in missing_marks.
+    """
     marks_by_email = {
         entry['email'].casefold(): entry
         for entry in marks
@@ -87,16 +90,12 @@ def merge_registrations_and_marks(registrations, marks):
     missing_marks = []
     for student in registrations:
         mark = marks_by_email.get(student['email'].casefold())
+        students.append({**student, 'c_score': mark['c_score'] if mark else None})
         if mark is None:
             missing_marks.append({
                 'first_name': student['first_name'],
                 'last_name': student['last_name'],
                 'email': student['email'],
-            })
-        else:
-            students.append({
-                **student,
-                'c_score': mark['c_score'],
             })
 
     unmatched_marks = [
