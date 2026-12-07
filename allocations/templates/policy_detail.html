@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <h1>{{ policy.name }}</h1>
+  <p class="text-muted">
+    Owner: {{ policy.owner.username }} ·
+    {% if policy.is_shared %}Shared with other staff{% else %}Only visible to the owner{% endif %}
+  </p>
+
+  <h2 class="fs-4 mt-4">Version history</h2>
+  {% if versions %}
+    <div class="table-responsive">
+      <table class="table table-striped align-top">
+        <thead><tr><th>Version</th><th>Saved by</th><th>Saved on</th><th>Note</th><th>Rules</th></tr></thead>
+        <tbody>
+          {% for item in versions %}
+            <tr>
+              <td>v{{ item.version.number }}</td>
+              <td>{{ item.version.created_by.username|default:"deleted user" }}</td>
+              <td>{{ item.version.created_at|date:"j M Y, H:i" }}</td>
+              <td>{{ item.version.note }}</td>
+              <td>
+                <ul class="mb-0">
+                  {% for rule in item.rules %}<li>{{ rule }}</li>{% endfor %}
+                </ul>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>This policy has no saved versions yet.</p>
+  {% endif %}
+  {% if versions|length > 1 %}
++    <a class="btn btn-outline-primary" href="{% url 'policy_compare' policy.id %}">Compare versions</a>
++  {% endif %}
+  {% if can_edit %}
+    <a class="btn btn-primary" href="{% url 'policy_edit' policy.id %}">Edit (saves a new version)</a>
+  {% endif %}
+  <a class="btn btn-secondary" href="{% url 'policy_list' %}">Back to policies</a>
+{% endblock %}

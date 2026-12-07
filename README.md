@@ -64,6 +64,27 @@ Cells starting with spreadsheet formula prefixes (including after whitespace),
 tabs or line breaks are prefixed with an apostrophe when exported. Stored names
 and saved allocation snapshots remain unchanged.
 
+## Saved policies
+
+Staff can save a set of allocation rules as a policy and reuse it instead of
+choosing the options again for every run. Go to `/policies/` to see your own
+policies and any that other staff have shared.
+
+- **Create** a policy by choosing which rules to use (team size, gender, prior
+  attainment, ethnicity, same attribute), whether each one is hard or soft, its
+  priority, and its settings such as the maximum c-score spread or the column to compare.
+- **Edit** saves the changes as a new version. Saved versions are never changed,
+  so you can always see exactly which rules were used. Saving without changing any
+  rules does not create a new version. Only the owner can edit a policy; shared
+  policies are view-only for other staff.
+- The policy page shows the full **version history**, and **Compare versions**
+  lists what was added, removed or changed between any two versions.
+- On a project page, pick a policy in **Use a saved policy** to run the allocation
+  with that policy's latest version. The run records the policy name and version.
+  Leave it on "None" to use the options on the form instead.
+
+Students cannot see or use saved policies.
+
 ## Tests
 
 Run all tests with `python manage.py test`. You can also run a part of them,
